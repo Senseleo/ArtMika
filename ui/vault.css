@@ -1,0 +1,35 @@
+#batchTools{display:flex;align-items:center;gap:9px}#pickedNumber{color:#a0c5ff}#toolbar #editTags{background:#336dcc;color:white;padding:0 9px}
+.batchMode .piece{cursor:pointer}.batchMode .piece .favorite,.batchMode #tags,.batchMode #layout,.batchMode #sort{display:none}
+.batchMode .piece.notOnDisk{opacity:.45}
+.batchMode .piece.tagPicked .picture{outline:3px solid #689ef9;outline-offset:2px}
+.batchMode .piece.selected:not(.tagPicked) .picture{outline:none}
+.batchMode .piece.tagPicked:after{content:'✓';position:absolute;left:9px;top:9px;background:#326cdb;color:white;border:1px solid #93bdff;width:23px;height:23px;line-height:22px;border-radius:50%;text-align:center;pointer-events:none}
+#batchField{width:100%;padding:9px 12px;border-radius:6px;background:#171a1e;border:1px solid #518bdf}
+.vaultMode #rangeButton~.barSep{display:none}
+.diskPath{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#vSwitch,.vaultActions,.folderBar,.autoBox{display:flex;align-items:center;gap:6px}
+#vSwitch{background:#191b1f;padding:3px;border-radius:7px;gap:1px;flex-shrink:0}
+#vSwitch button,#simpleMode{padding:0 11px;font-size:12px;letter-spacing:.04em}
+#vSwitch button[aria-pressed=true],#simpleMode[aria-pressed=true]{color:#f6f8fc;background:#3b465a;box-shadow:0 1px 3px #0004}
+#vaultSide{padding:10px;overflow:auto;min-height:0;flex:1}
+.vaultMode .sideEnd,.vaultMode #rangeButton,.vaultMode #rangeButton+.barSep,.vaultMode #refresh,.vaultMode #tagOnline,.vaultMode .cardDismiss{display:none!important}
+.diskPath{font-size:12px;color:#c7cbd3;overflow-wrap:anywhere;margin:2px 10px 10px;user-select:text}
+.folderBar,.autoBox{padding:5px 10px 10px;justify-content:flex-start}
+.autoBox{font-size:12px;color:#c7cbd3;cursor:pointer;gap:7px;accent-color:var(--blue)}
+.folderBar button,#vaultSide [data-backup]{font-size:12px;color:#99c2fa;padding:5px;background:#313947;border-radius:5px}
+#vaultSide [data-backup]{justify-content:center;margin:4px 0 10px}
+.vaultActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:10px 0}
+.vaultActions button,.vControl{font-size:12px;font-weight:500;border-radius:6px;color:#e1e6ef;background:#3b3e45;height:33px;padding:0 10px}
+.vaultActions button:hover,.vControl:hover{background:#464b56}
+#saveFile,.vaultActions [data-go]{background:#346dcd;color:white}
+#saveFile:hover,.vaultActions [data-go]:hover{background:#417de0}
+#vaultDialog{width:min(430px,92vw);padding:22px 24px;border:1px solid #484b54;border-radius:12px;box-shadow:0 16px 70px #0006}
+#vaultDialog h2{font-size:17px}#vaultDialog p{color:var(--sub);line-height:1.75;overflow-wrap:anywhere;margin:12px 0}
+#vaultDialog .proofLink{display:flex;justify-content:space-between;width:100%;padding:10px 0;color:#a6caff;border-bottom:1px solid var(--hair);white-space:normal;overflow-wrap:anywhere}
+#vaultDialog .vaultActions{margin:18px 0 0}
+#details .workTag.auto{background:#2d3e52;color:#b1d2ff}
+body.focusMode #side,body.focusMode #inspect,.focusMode #toolbar,.focusMode #leftSide,.focusMode #rightSide,.focusMode #roundInfo,.focusMode footer,.focusMode .byline{display:none!important}
+.focusMode header{height:43px}.focusMode #scroll{padding:10px}
+@media(max-width:1290px){header{gap:7px;padding:0 10px}#query input{width:120px}header h1{max-width:95px}#vSwitch button,#simpleMode{padding:0 7px}#query kbd{display:none}}
+@media(max-width:1150px){#headline,#total{display:none}#caption{gap:6px}}
+@media(max-width:690px){#query input{width:50px}#caption #original,#caption #mute span{display:none}#caption .vControl{padding:0 6px}}

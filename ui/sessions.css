@@ -1,0 +1,43 @@
+#platformLogin #expiryBadge{margin-left:auto;background:#562f35;color:#ffb4a8;border-radius:5px;padding:1px 7px;font-weight:600}
+#platformLogin #expiryBadge:not([hidden])+i{margin-left:0}
+#manager:has(.sessionRows) .sheetBody{padding-top:15px}
+.sessionHead,.sessionRow{display:flex;align-items:center}
+.sessionHead{justify-content:space-between;gap:10px;margin-bottom:12px}
+.sessionHead b{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;color:#dde1e9}
+#checkLogins{font-size:12px;color:#a4caff;padding:6px 9px;border-radius:6px;background:#313d50}
+#checkLogins:not(:disabled):hover{background:#3c5272;color:#fff}
+#checkLogins:disabled{opacity:.76}
+#loginWarning{padding:8px 12px;color:#ffc1ad;background:#472f2e;border:1px solid #6b4542;border-radius:6px;margin:0 0 12px;font-size:12px;line-height:1.65}
+.sessionRows{overflow:hidden;border:1px solid #424449;border-radius:9px;background:#303136}
+.sessionRow{padding:8px 12px;gap:12px;min-height:56px;--tone:#b8bdc8}
+.sessionRow+.sessionRow{border-top:1px solid #3d3f44}
+.sessionRow:hover{background:#35383e}
+.sessionRow .mark{width:28px;height:28px;border-radius:7px;font-size:16px}
+.sessionRow .mark.pinterest{border-radius:50%;font-size:19px}
+.sessionRow .mark.huaban,.sessionRow .mark.xiaohongshu,.sessionRow .mark.mihuashi{font-size:14px}
+.sessionSite,.sessionInfo{display:flex;flex-direction:column;min-width:0;gap:1px;justify-content:center}
+.sessionSite{flex:1}
+.sessionSite b{font-size:14px;font-weight:600}
+.sessionRow small{display:block;color:#a3a8b3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
+.sessionInfo{width:106px}
+.sessionInfo small{padding-left:13px;line-height:16px;font-variant-numeric:tabular-nums}
+.sessionLabel{color:var(--tone);font-size:12px;display:flex;align-items:center;gap:7px;white-space:nowrap}
+.sessionLabel:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.sessionRow[data-state=in]{--tone:#7cdab2}
+.sessionRow[data-state=expired]{--tone:#ff9988;background:#402f32}
+.sessionRow[data-state=verify],.sessionRow[data-state=restricted],.sessionRow[data-state=limited],.sessionRow[data-state=network]{--tone:#efc181}
+.sessionRow[data-state=open],.sessionRow[data-state=public],.sessionRow[data-state=new]{--tone:#a3c8fc}
+.sessionRow.probing .sessionTime{color:#97c3ff}
+.sessionRow button,.sessionPublic{border-radius:6px;width:76px;height:29px;font-size:12px;text-align:center}
+.sessionPublic{color:#9299a5;line-height:29px}
+.sessionRow button{background:#3c424c;color:#c5dcff;border:1px solid #484f5b}
+.sessionRow button:hover{background:#446598;color:#fff;border-color:#648bcc}
+.sessionRow[data-state=expired] button{color:#ffd2c7;background:#643c39;border-color:#80514b}
+.sessionRow[data-state=expired] button:hover{background:#87514a;color:#fff}
+.sessionRows+#loginStatus{margin:9px 2px 2px;min-height:23px;color:#abb5c5}
+.sessionRows+#loginStatus.error{color:#ffad98}
+.sheetBody:has(.sessionRows) .row{padding:11px 0;gap:16px}
+.sheetBody:has(.sessionRows) .row p{font-size:12px;line-height:1.6;margin:3px 0 0}
+.sheetBody:has(.sessionRows) .loginHint{margin-top:0;padding-top:13px}
+@media(max-width:445px){.sessionRow{gap:8px;padding:8px}.sessionInfo{width:89px}.sessionRow button,.sessionPublic{width:65px}.sessionHead b{font-size:12px}.sessionRow .mark{width:24px;height:24px}}
+@media(max-height:795px){.sessionRow{min-height:49px;padding-top:5px;padding-bottom:5px}.sessionHead{margin-bottom:9px}}

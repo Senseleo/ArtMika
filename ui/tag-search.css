@@ -1,0 +1,49 @@
+#tagMenu{
+ display:flex;flex-direction:column;gap:9px;padding:12px;width:min(338px,calc(100% - 16px));max-width:none;
+ max-height:calc(100dvh - 108px);overflow:auto;background:#292b30;border:1px solid #464951;
+ font-size:12px;color:var(--ink);box-shadow:0 10px 28px #0007
+}
+#tagMenu button{display:inline-flex;flex:none;width:auto;min-height:26px;padding:3px 8px;white-space:nowrap;color:var(--sub)}
+#tagMenu button:hover:enabled,#tagMenu button:focus-visible{color:var(--ink);background:#393c43}
+#tagMenu button:disabled:hover{background:transparent}
+#tagMenu .tsHead,#tagMenu .tsHead>div,#tagMenu .tsFoot,#tagMenu .tsSearch,#tagMenu .tsLine,#tagPicks{display:flex;align-items:center;gap:5px;flex:none}
+#tagMenu .tsHead{justify-content:space-between}
+#tagMenu .tsHead>b{font-size:13px;font-weight:550}
+#tagMenu .tsHead>div{border-radius:5px;background:#1c1d21;padding:2px;gap:2px}
+#tagMenu .tsHead>div button{min-height:22px;padding:2px 9px;font-size:11.5px}
+#tagMenu .tsHead [aria-pressed=true]{background:#3e424b;color:#fff}
+#tagMenu #tagClear{color:#94bcf6;padding-inline:5px}
+#tagMenu .tsSearch{border-radius:5px;height:31px;border:1px solid #3c4047;background:#1d1e22;padding:0 3px 0 9px;color:var(--sub)}
+#tagMenu .tsSearch:focus-within{border-color:#558fdf}
+#tagLookup{flex:1;min-width:0;border:0;color:#fff;background:transparent;padding-inline:3px}
+#tagLookup::placeholder{color:#8c94a1}
+#tagMenu #tagAdd{padding:3px 4px;min-height:22px}
+#tagPicks{flex-wrap:wrap;max-height:min(94px,17dvh);overflow:auto}
+#tagPicks:empty{display:none}
+#tagMenu #tagPicks button{max-width:100%;padding:3px 6px 3px 8px;min-height:23px}
+#tagMenu .tsInclude,#tagMenu .tsLine [data-pick-tag][aria-pressed=true]{background:#30415b;color:#a9ccfc}
+#tagMenu .tsExclude,#tagMenu .tsLine [data-exclude-tag][aria-pressed=true]{background:#563438;color:#ffb3b0}
+#tagMenu .tsLine [data-exclude-tag]:hover{background:#513338;color:#ffb3b0}
+#tagMenu button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tagOptions{padding-right:2px;overflow:auto;max-height:min(276px,38dvh);min-height:56px;overscroll-behavior:contain}
+#tagOptions p{font-size:12px;line-height:1.7;padding:17px 9px;color:var(--sub);text-align:center}
+#tagMenu .tsLine{margin-bottom:2px;gap:4px}
+#tagMenu .tsLine button{min-height:28px;gap:7px}
+#tagMenu .tsLine [data-pick-tag]{justify-content:flex-start;color:#d9dce1;flex:1;min-width:0}
+#tagMenu .tsLine i{font-size:13px;width:12px;font-family:'Segoe UI',sans-serif;color:#8792a3}
+#tagMenu .tsLine small{font-size:11px;margin-left:auto;color:#a8b1bf;font-variant-numeric:tabular-nums}
+#tagMenu .tsLine [aria-pressed=true] i{color:inherit}
+#tagMenu .tsLine [data-exclude-tag]{width:28px}
+#tagMenu .tsLine.tsFocus button[data-pick-tag]{background:#3b4554;color:#fff}
+#tagMenu #tagMore{width:100%;color:var(--accent)}
+#tagMenu .tsFoot{border-top:1px solid #3a3e46;gap:6px;padding-top:10px}
+#tagCount{flex:1;min-width:0;color:var(--sub);font-size:11.5px}
+#tagMenu #tagOnline{background:#383c45;color:#d8e6fe;padding-inline:10px}
+#tagMenu #tagOnline:hover:enabled{background:#434b57}
+#tagMenu #tagDone{background:#3677d8;color:#fff;padding-inline:13px}
+#tagMenu #tagDone:hover{background:#4388ed}
+@media(max-width:690px){
+ #toolbar #tags:not([hidden]){display:inline-flex}
+ #toolbar #tags span,#toolbar #tags [data-icon=down]{display:none}
+}
+@media(max-width:410px){#toolbar #rangeButton span{max-width:62px}#tagMenu .tsHead>div button{padding-inline:5px}}

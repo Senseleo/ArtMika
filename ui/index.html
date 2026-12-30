@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>绘迷咖 · 画师作品库</title>
+<link rel="icon" href="brand.png">
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="ui.css">
+<link rel="stylesheet" href="refs.css"><link rel="stylesheet" href="scope.css"><link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="compare.css"><link rel="stylesheet" href="tag-search.css"><link rel="stylesheet" href="dismiss.css"><link rel="stylesheet" href="platform-links.css"><link rel="stylesheet" href="priority.css"><link rel="stylesheet" href="vault.css"><link rel="stylesheet" href="top-search.css"><link rel="stylesheet" href="sessions.css"><link rel="stylesheet" href="quick.css"><link rel="stylesheet" href="brand.css"><link rel="stylesheet" href="artmika.css"></head>
+<body>
+<div id="meter" hidden><div></div></div>
+<div id="shell">
+<aside id="side">
+ <button id="logo" title="绘迷咖 · 回到全部作品"><img src="brand.png" width="30" height="30" alt=""><div><b>绘迷咖</b><span>ARTMIKA</span></div><small>4.0</small></button>
+ <section id="vaultSide" hidden></section>
+ <div id="sidebarScroll">
+  <button class="sideBtn" id="dayPicks"><i data-icon="cal"></i>推荐日历<small>DAILY</small></button>
+  <button class="sideBtn" id="findRef"><i data-icon="search"></i>找参考</button><button id="random" class="sideBtn" title="只刷新随机题材，不受个性排序影响"><i data-icon="shuffle"></i>随机发现</button>
+  <button class="sideBtn" id="priorityArtists" data-panel="artists"><i data-icon="person"></i><span>优先画师</span><small></small></button>
+  <button class="sideBtn" id="myTaste" data-tune><i data-icon="tune"></i><span>刷图偏好</span><small></small></button><button class="sideBtn" id="hideList"><i data-icon="mute"></i><span>隐藏与屏蔽</span><small></small></button><nav id="nav"></nav>
+  <div class="sideLabel"><span>参考集</span><button id="createBoard" title="新建参考集" aria-label="新建参考集"><i data-icon="plus"></i></button></div><div id="boards"></div>
+ <div class="sideLabel">来源平台<button data-panel="feeds" title="添加订阅"><i data-icon="plus"></i></button></div>
+  <div id="chips"></div><button class="sideBtn" id="morePlatforms"><i data-icon="external"></i><span>浏览器打开原站</span></button>
+  <div class="sideLabel">画师<button data-panel="artists" title="管理画师"><i data-icon="tune"></i></button></div>
+  <div id="authors"></div>
+ </div>
+ <div class="sideEnd"><button class="sideBtn" data-panel="login" id="platformLogin" title="在绘迷咖窗口里登录各平台"><i data-icon="login"></i>平台登录<small id="expiryBadge" hidden></small><i data-icon="right"></i></button><button class="sideBtn" id="sources"><i data-icon="tune"></i>管理来源</button><button id="safety" class="sideBtn"><i data-icon="shield"></i><span>作品筛选</span></button></div>
+</aside>
+<main>
+ <header>
+  <button id="leftSide" title="显示或隐藏左栏"><i data-icon="side"></i></button>
+  <div id="vSwitch" role="group" aria-label="模式"><button id="browseMode" aria-pressed="true"><i data-icon="big"></i>刷图</button><button id="starMode" aria-pressed="false"><i data-icon="heart"></i>收藏</button></div>
+  <h1 id="headline">全部作品</h1><span id="total"></span>
+  <div class="spacer"></div>
+  <div id="query" role="search"><button type="button" id="queryGo" aria-label="全平台搜索" title="全平台搜索 · 回车"><i data-icon="search"></i></button><input type="search" autocomplete="off" spellcheck="false" placeholder="全平台搜索，回车确认" aria-label="全平台搜索" maxlength="160"><kbd>/</kbd></div>
+  <button id="refresh" class="primary"><i data-icon="refresh"></i><span>全平台刷新</span></button>
+  <button id="appearance" title="主题和背景" aria-label="主题和背景"><i data-icon="paint"></i></button><button id="simpleMode" title="简洁模式 · Tab" aria-pressed="false">简洁</button><button id="rightSide" title="显示或隐藏检查器"><i data-icon="inspector"></i></button>
+ </header>
+ <div id="toolbar"><button id="rangeButton" data-panel="range" title="自定义刷新与找参考的范围"><i data-icon="tune"></i><span>范围</span><i data-icon="down"></i></button><div class="barSep"></div>
+  <button id="sort" title="切换排序"><i data-icon="sort"></i><span>最新优先</span><i data-icon="down"></i></button>
+  <div class="barSep"></div><button id="tags" title="按标签筛选"><i data-icon="tag"></i><span>标签</span><i data-icon="down"></i></button>
+  <button id="toggleBatch" title="Ctrl + 单击多选收藏" hidden>批量标签</button>
+  <div id="batchTools" hidden><span id="pickedNumber"></span><button id="allBatch">全选</button><button id="editTags">编辑标签</button><button id="cancelBatch">取消</button></div>
+  <div class="spacer"></div>
+  <div id="layout"><i data-icon="smallPic"></i><input id="size" type="range" min="115" max="355" step="5" value="210" aria-label="缩略图大小"><i data-icon="photo"></i><div class="barSep"></div><button id="large" aria-label="瀑布流" title="瀑布流"><i data-icon="masonry"></i></button><button id="compact" aria-label="网格" title="网格"><i data-icon="big"></i></button><button id="pure" aria-label="只看图片" title="只看图片  T"><i data-icon="clean"></i></button></div>
+ </div>
+ <div id="sortMenu" hidden></div>
+ <div id="tagMenu" hidden></div>
+ <section id="refbox" hidden>
+ <form id="findForm">
+  <div class="dropWrap"><button type="button" id="drop" title="点击选择、拖入或粘贴图片"><img alt=""><i data-icon="photo"></i><span>参考图</span></button><button id="removeImage" type="button" title="移除参考图" hidden>×</button></div>
+  <input type="file" id="pick" accept="image/png,image/jpeg,image/webp,image/avif,image/bmp,image/gif" hidden>
+  <div class="refControls">
+   <div class="promptRow"><input id="prompt" type="text" maxlength="160" placeholder="输入想找的题材，或拖入参考图" autocomplete="off"><button id="goRef" type="submit" class="primary"><i data-icon="search"></i><span>联网搜索</span></button></div>
+   <div class="refRow"><select id="mode" title="图片匹配偏好"><option value="score">综合相似</option><option value="color">配色优先</option><option value="layout">构图优先</option><option value="texture">纹理优先</option></select><button id="refReset" type="button">清空</button><div class="spacer"></div>
+    <div id="refRange"><button type="button" data-range-mode="web" class="active">联网</button><button type="button" data-range-mode="local">仅本地</button></div>
+   </div>
+  </div>
+ </form>
+ <div id="hintbar"><button>白发少女 持剑</button><button>哥特城堡 月夜</button><button>韩系 角色立绘</button></div>
+ <div id="imageTerm" hidden></div><div id="matchInfo">只向所选网站发送检索词，参考图留在本机。</div>
+</section>
+<div id="scroll"><div id="boardHead" hidden></div>
+  <section id="onlineBar" hidden><div><strong id="onlineTitle"></strong><span id="onlineStatus" role="status"></span></div><button id="exitOnline" class="link">退出搜索</button></section>
+  <div id="roundInfo" hidden></div><section id="notice" hidden></section>
+  <section id="gallery" aria-label="画作"></section>
+  <section id="empty" hidden></section>
+  <div id="footnote"></div>
+ </div>
+ <footer><span id="period"></span><button id="sync"></button><button id="keyHelp" title="快捷键  ?" aria-label="查看快捷键"><i data-icon="keyboard"></i></button></footer>
+</main>
+<aside id="inspect">
+ <div class="infoHeader"><b>作品信息</b><button id="closeInfo" title="收起检查器"><i data-icon="right"></i></button></div>
+ <div id="details"></div>
+</aside></div>
+
+<dialog id="studioDialog"></dialog>
+<dialog id="manager">
+ <div class="sheetHead"><h2 id="panelTitle">管理来源</h2><button data-dismiss="manager" aria-label="关闭"><i data-icon="close"></i></button></div>
+ <div class="sheetTabs"><button data-tab="range">范围</button><button data-tab="login">平台登录</button><button data-tab="feeds">订阅页面</button><button data-tab="artists">画师名单</button><button data-tab="rules">作品筛选</button><button data-tab="log">刷新记录</button></div>
+ <div class="sheetBody" id="panel"></div>
+ <div class="sheetFoot"><span id="enabled"></span><button id="run" class="primary">刷新所选平台</button></div>
+</dialog>
+<dialog id="vaultDialog"></dialog>
+<dialog id="view">
+ <div id="viewbar"><div id="counter"></div><div id="actions"><button id="grey" title="黑白明度  G" aria-pressed="false"><i data-icon="grey"></i></button><button id="mirror" title="水平翻转  H" aria-pressed="false"><i data-icon="mirror"></i></button><span class="barSep"></span>
+  <button id="minus" aria-label="缩小" title="缩小"><i data-icon="minus"></i></button>
+  <button id="scale" title="适应窗口">100%</button>
+  <button id="plus" aria-label="放大" title="放大"><i data-icon="plus"></i></button>
+  <button id="full" aria-label="全屏" title="全屏 F"><i data-icon="expand"></i></button>
+  <button data-dismiss="view" title="关闭 Esc" aria-label="关闭"><i data-icon="close"></i></button>
+ </div></div>
+ <div id="stage"><img alt="" id="art" draggable="false"></div>
+ <button id="prev" aria-label="上一张"><i data-icon="left"></i></button><button id="next" aria-label="下一张"><i data-icon="right"></i></button>
+ <div id="caption"><div><h3 id="artTitle"></h3><p id="artInfo"></p></div><button class="vControl" id="saveOriginal" title="保存原图 · Ctrl+S">保存原图</button><button class="vControl" id="traceOriginal">溯源原图</button><button id="save" title="收藏 S"><i data-icon="heart"></i></button><a id="original" target="_blank" rel="noopener noreferrer">看原帖<i data-icon="external"></i></a><button id="mute" title="不感兴趣或屏蔽画师" aria-label="不感兴趣或屏蔽画师"><i data-icon="mute"></i><span>不感兴趣</span></button></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<script src="bridge.js"></script><script src="artists.js"></script><script src="prints.js"></script><script src="extra-sites.js"></script><script src="subject.js"></script><script src="signals.js"></script><script src="sources.js"></script><script src="resolution.js"></script><script src="quality.js"></script><script src="engine.js"></script><script src="library.js"></script><script src="account-key.js"></script><script src="app.js"></script>
+<script src="taste.js"></script><script src="studio.js"></script><script src="compare.js"></script><script src="panel.js"></script><script src="sessions.js"></script><script src="viewer.js"></script><script src="featured-artists.js"></script><script src="featured-more.js"></script><script src="priority.js"></script><script src="refresh.js"></script>
+<script src="visual.js"></script><script src="keywords.js"></script><script src="discovery.js"></script><script src="scope.js"></script><script src="photo-query.js"></script><script src="search-flow.js"></script><script src="dismiss.js"></script><script src="platform-links.js"></script><script src="ip-tags.js"></script><script src="vault.js"></script><script src="quick.js"></script><script src="tag-search.js"></script><script src="top-search.js"></script><script src="semantic.js"></script><script src="references.js"></script><script src="artmika.js"></script></body></html>

@@ -1,0 +1,13 @@
+.searchResults #sort+.barSep{display:none}
+#query{gap:5px;padding-left:4px;margin:0}
+#query #queryGo{min-width:24px;height:24px;color:#8bb9ff}
+#query.localQuery #queryGo{color:#b1b7c2}
+#query input{width:clamp(145px,14vw,236px)}
+#query input::placeholder{color:#a4a8b1}
+#onlineBar{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 0 13px;font-size:12px;color:#acb2bc}
+#onlineBar>div{display:flex;align-items:center;gap:12px;min-width:0}
+#onlineTitle{font-size:14px;font-weight:600;color:#e1e5ec;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#onlineStatus{white-space:nowrap}
+#onlineBar button{font-size:12px;flex-shrink:0}
+@media(max-width:1290px){#query input{width:135px}}
+@media(max-width:740px){#query input{width:70px}#query:focus-within{position:absolute;left:8px;right:8px;z-index:3}#query:focus-within input{width:100%}}

@@ -1,0 +1,32 @@
+#quickArt,#quickTags{position:fixed;z-index:16;isolation:isolate;background:#26282ef7;color:#e5e9f0;border:1px solid #ffffff27;border-radius:12px;box-shadow:0 2px 5px #0004,0 9px 25px #0005;backdrop-filter:blur(14px)}
+#quickArt:not([hidden]){display:flex;flex-direction:column;padding:4px;gap:2px}
+#quickArt.alongBottom:not([hidden]){flex-direction:row}
+#quickArt button{position:relative;flex-direction:column;gap:3px;width:48px;height:48px;font-size:11px;line-height:15px;font-weight:500;border-radius:8px;transition:color .14s,background-color .14s,transform .15s}
+#quickArt button svg{stroke-width:1.7}
+#quickArt button:hover,#quickTags button:hover{background:#ffffff15;color:#fff}
+#quickArt button:active{transform:scale(.93)}
+#quickArt button[aria-pressed=true]{color:#ff91a5}
+#quickArt button[aria-pressed=true] svg{fill:currentColor}
+#quickArt button[aria-expanded=true]{color:#add4ff;background:#334766}
+#quickArt[aria-busy=true] button{cursor:progress;opacity:.75}
+#quickTags{z-index:17;width:min(248px,90vw);padding:12px}
+#quickTags .qtHead,#quickTags form,#quickTags .qtList,#quickTags .qtList span{display:flex;align-items:center;gap:6px}
+#quickTags .qtHead{justify-content:space-between;padding-left:2px}
+#quickTags .qtHead b{font-size:13px;font-weight:600}
+#quickTags button{flex:none;border-radius:5px}
+#quickTags .qtHead button{height:22px;width:22px;color:#b4bbc6}
+#quickTags .qtList{margin:10px 0 12px;flex-wrap:wrap;overflow:auto;max-height:136px}
+#quickTags .qtList span{font-size:12px;height:25px;color:#c2dbff;background:#364662;border-radius:6px;padding:0 7px;gap:4px;max-width:100%}
+#quickTags .qtList b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:450}
+#quickTags .qtList button{width:17px;height:17px;margin-right:-4px}
+#quickTags .qtList small{color:#a8b0bf;font-size:12px}
+#quickTags input{border:1px solid #484c55;color:var(--ink);background:#1c1f24;border-radius:6px;padding:0 9px;min-width:0;flex:1;height:32px;font-size:12px}
+#quickTags input:focus{border-color:#619dea;box-shadow:0 0 0 2px #4180cd26}
+#quickTags form button{width:31px;height:31px;background:#356ec9;color:white}
+#quickTags form button:hover{background:#437dd8}
+.piece.quickTarget .favorite:not(:focus-visible){opacity:0;pointer-events:none}
+@media(prefers-reduced-motion:reduce){#quickArt button{transition:none}}
+#quickTags .qtOptions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:0 0 12px}
+#quickTags .qtOptions:empty{display:none}
+#quickTags .qtOptions button{font-size:12px;gap:4px;border:1px solid #464d59;height:27px;color:#c2ccdc}
+#quickTags .qtOptions button:hover{background:#364662;color:#c2dbff;border-color:#5375a9}

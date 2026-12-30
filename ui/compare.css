@@ -1,0 +1,56 @@
+.cmpFirst,.cmpPinned button{height:30px;border-radius:5px;font-size:12px;gap:6px}
+.cmpFirst{width:100%;margin-top:6px;background:#33353b;border:1px solid #41444c;color:#d1d4dd}
+.cmpFirst:hover,.cmpPinned button:hover{background:#424650}
+.cmpFirst kbd,.cmpPinned kbd{opacity:.75;border-color:currentColor;font-size:10px;line-height:13px}
+.cmpPinned{display:grid;gap:8px;padding:8px;margin-top:7px;border:1px solid #414854;background:#22252b;border-radius:6px}
+.cmpPinned>div{display:flex;align-items:center;gap:7px;min-width:0}
+.cmpPinned span{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.cmpPinned small{display:block;font-size:11px;color:#95baff}
+.cmpPinned img{width:36px;height:36px;border-radius:3px;object-fit:contain;background:#191a1f}
+.cmpPinned button[data-compare=clear]{flex-shrink:0;width:24px;color:#c2c6ce}
+.cmpPinned .cmpStart{flex:1;color:#dae9ff;background:#33598e}
+.cmpPinned .cmpStart:hover{background:#396cb1}
+.cmpPinned .cmpReplace{padding:0 5px;color:#c5cbd6}
+.cmpPinned .cmpHint{font-size:11px;color:#a8aebb}
+#cmpDialog{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;overflow:hidden;user-select:none;background:#151619;color:#e4e6ec}
+#cmpDialog[open]{display:flex;flex-direction:column}
+#cmpDialog::backdrop{background:#151619;backdrop-filter:none}
+.cmpBar,.cmpBar strong,.cmpZoom,.cmpArrows,.cmpCaption{display:flex;align-items:center}
+.cmpBar{background:#232429;border-bottom:1px solid #0f1013;min-height:54px;gap:7px;padding:9px 15px}
+.cmpBar strong{gap:8px;font-size:14px;margin-right:8px;font-weight:550}
+.cmpBar strong svg{color:#8db6ff}
+.cmpBar>span{color:#959ba6;font-size:12px}
+.cmpZoom,.cmpArrows{background:#191a1d;border-radius:6px;gap:1px;font-variant-numeric:tabular-nums;font-size:12px}
+.cmpZoom{margin-left:auto}
+.cmpArrows{gap:8px;color:#b3b7c1}
+.cmpBar button{min-width:32px;height:32px;border-radius:5px;color:#d5d9e2;font-size:12px}
+.cmpBar button:hover:enabled{color:white;background:#3a3d44}
+.cmpBar button[data-cmp=reset]{width:52px}
+.cmpBar button[data-cmp=gray],.cmpBar button[data-cmp=swap]{padding:0 10px;background:#303238}
+#actions :is(#grey,#mirror)[aria-pressed=true]{background:#314b75;color:#bbd6ff}
+#actions #scale{width:auto;min-width:62px;border-radius:6px;white-space:nowrap}
+#viewSimilar{padding:9px 12px;border-radius:8px;color:#b6d5ff;background:#2d3e58;flex:none}
+#viewSimilar:hover{color:white;background:#385278}
+@media(max-width:700px){#viewSimilar span{display:none}#viewSimilar{padding:9px}#actions{gap:3px}}
+@media(max-width:440px){#viewbar #actions{gap:1px}#actions .barSep{display:none}#viewbar #actions button:not(#scale){min-width:30px}#viewbar #counter{font-size:10px}}
+.cmpBar button[data-cmp=gray] i{width:13px;height:13px;border-radius:50%;border:1px solid currentColor;background:linear-gradient(90deg,currentColor 50%,transparent 50%)}
+.cmpBar button[aria-pressed=true],.cmpBar button[aria-pressed=true]:hover:enabled{background:#314b75;color:#bbd6ff}
+.cmpPair{display:flex;flex:1;gap:1px;min-height:0;background:#393b41}
+.cmpFlipped .cmpPair{flex-direction:row-reverse}
+.cmpPane{display:flex;flex:1;min-width:0;min-height:0;flex-direction:column;background:#151619}
+.cmpStage{position:relative;flex:1;min-height:0;overflow:hidden;touch-action:none}
+.cmpStage img{position:absolute;inset:0;display:block;object-fit:contain;width:100%;height:100%;pointer-events:none}
+.cmpMono .cmpStage img,#art.cmpMonoView{filter:grayscale(1)}
+.cmpStage span{display:none}
+.cmpBroken .cmpStage img{display:none}
+.cmpBroken .cmpStage span{display:grid;position:absolute;inset:0;place-items:center;color:#c4ac8e}
+.cmpCaption{padding:10px 17px;gap:11px;background:#212226}
+.cmpCaption i{border-radius:5px;background:#30415a;color:#a4c7ff;font-weight:600;font-size:13px;width:25px;height:25px}
+.cmpPane:last-child .cmpCaption i{color:#d3ccd9;background:#3b3844}
+.cmpCaption div{min-width:0}
+.cmpCaption b,.cmpCaption small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmpCaption b{font-size:13px;font-weight:500}
+.cmpCaption small{font-size:11px;color:#9fa5b0;margin-top:2px}
+@media(max-width:850px){.cmpBar>span{display:none}.cmpBar{gap:5px;padding-inline:8px}}
+@media(max-width:640px){.cmpBar strong{display:none}.cmpBar{flex-wrap:wrap}.cmpZoom{margin:0}.cmpBar button[data-cmp=close]{margin-left:auto}.cmpCaption{padding:7px 9px}.cmpBar button[data-cmp=swap],.cmpBar button[data-cmp=gray]{padding:0 6px}.cmpArrows{gap:2px}}
+@media(max-aspect-ratio:4/5){.cmpPair{flex-direction:column}.cmpFlipped .cmpPair{flex-direction:column-reverse}.cmpCaption{padding:5px 10px}}

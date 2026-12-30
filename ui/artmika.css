@@ -1,0 +1,76 @@
+/* ArtMika 4 */
+:root{--accent:#87dfff;--bg:#111823;--paper:#1c2735;--tone:color-mix(in srgb,var(--paper),var(--accent) 9%);--sub:color-mix(in srgb,var(--accent) 17%,#a8b3bf);--hair:color-mix(in srgb,var(--paper),#b7d4e8 17%);--soft:var(--tone);--panel:color-mix(in srgb,var(--paper) var(--opacity,82%),transparent)}
+#amWall{position:fixed;inset:-26px;pointer-events:none;background-size:cover;background-position:center;z-index:-1}
+#side,#inspect,#logo,header,.infoHeader,#toolbar,footer,#refbox,#onlineBar{background:var(--panel);border-color:var(--hair)}
+#logo,header,.infoHeader{background:color-mix(in srgb,var(--panel),var(--tone) 35%)}
+#logo{gap:9px;padding:0 12px}
+#logo img{width:37px;height:37px;filter:none}
+#logo b{font-weight:700;letter-spacing:.12em;line-height:1.38}
+#logo span,.amHeading small,#side #dayPicks small{font:600 9px/1.5 'Segoe UI',sans-serif;color:var(--accent);letter-spacing:.22em}
+#logo small,#total{border:0;background:var(--tone);color:var(--accent);border-radius:1px;font:600 11px/18px Consolas,monospace;letter-spacing:.04em}
+#side #sidebarScroll .sideBtn,#side .sideEnd .sideBtn,#side #vaultSide .sideBtn,#vSwitch,#vSwitch button,#query,#toolbar button,#gallery .card,#gallery .picture,header button,#actions button,#drop,#refbox select,#prompt,#goRef{border-radius:2px}
+#side .sideLabel{color:var(--sub);letter-spacing:.1em}
+#side .sideBtn:hover,#side .sideBtn.sel,#vSwitch button[aria-pressed=true],#toolbar button.active{background:var(--tone);color:white}
+#side .sideBtn.sel,#vSwitch button[aria-pressed=true]{box-shadow:inset 3px 0 var(--accent)}
+#side .sideBtn.sel svg,#side #findRef:not(.sel),#side #findRef:not(.sel) svg,#query #queryGo,#appearance svg,#vSwitch button[aria-pressed=true] svg,#side #dayPicks svg,#clipStatus{color:var(--accent)}
+#query,#vSwitch{background:color-mix(in srgb,var(--bg) 82%,transparent);border-color:var(--hair)}
+#refresh,#run,#startNow,#saveFile,#goRef,#amDone{background:var(--blue);color:white;border-radius:1px;box-shadow:none;clip-path:polygon(0 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%)}
+#refresh:hover,#amDone:hover,#goRef:hover{filter:brightness(1.16)}
+#scroll,#gallery,#details,#sidebarScroll,main,#shell{background:transparent}
+.hasWall #scroll{background:color-mix(in srgb,var(--bg) calc(var(--opacity) * .56),transparent)}
+.hasWall .byline{background:var(--panel)}
+#refbox{flex:none;max-height:46vh;overflow:auto}
+#refTray{display:flex;align-items:center;gap:3px;margin-top:9px;overflow:auto;padding-bottom:3px}
+#refTray button{height:31px;background:var(--tone);padding:0 6px;font-size:12px}
+#refTray button:first-child{color:var(--accent);box-shadow:inset 0 -2px}
+#refTray .sample img{width:26px;height:26px;object-fit:cover}
+#refTray .sample+button{margin-right:4px;color:var(--sub)}
+.picture{position:relative}.clipMatch{position:absolute;bottom:5px;left:5px;font-size:10px;color:#fff;background:#0d1a2cd9;padding:2px 5px;border-left:2px solid var(--accent)}
+#clipStatus{padding-left:9px}
+.amDialog{padding:22px 24px;background:var(--paper);border:1px solid var(--hair);border-top:2px solid var(--accent);max-width:96vw;max-height:94dvh;box-shadow:0 24px 68px #02091180;border-radius:1px;color:var(--ink)}
+.amDialog::backdrop{background:#02061280;backdrop-filter:blur(2px)}
+.amHeading,.amLine{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.amHeading{border-bottom:1px solid var(--hair);padding-bottom:14px;margin-bottom:17px}
+.amHeading h2{letter-spacing:.09em;font-size:20px;margin-top:1px}
+.amDialog button,.amDialog select{background:var(--tone);padding:5px 10px;font-size:12px;border:none;border-radius:1px;color:var(--ink)}
+.amDialog button:hover{color:var(--accent);filter:brightness(1.16)}
+.amHeading button{font-size:19px;height:30px}
+.amDialog .chosen,#amThemes [aria-pressed=true],.amDialog .on{box-shadow:inset 0 -2px var(--accent);color:var(--accent)}
+.amDialog p{color:var(--sub);line-height:1.8;font-size:12px;margin:12px 0}
+#amStyle{width:416px;margin:auto 3vw auto auto}
+#amStyle::backdrop{background:#0001;backdrop-filter:none}
+#amStyle .amLine{margin-top:15px}
+#amThemes{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#amThemes button{height:44px;border:1px solid var(--hair);letter-spacing:.15em}
+#amThemes button[aria-pressed=true]{border-color:var(--accent)}
+#amStyle input[type=range]{flex:1;accent-color:var(--accent);margin-left:10px;width:90px}
+#amStyle output{min-width:44px;text-align:right;font:13px Consolas;color:var(--accent)}
+#wallStrip{display:flex;align-items:center;gap:8px;min-height:80px;overflow:auto;margin-top:9px;padding:9px;background:var(--bg);font-size:12px;color:var(--sub)}
+#wallStrip>div{position:relative}
+#wallStrip .wall{padding:0;width:89px;height:58px}
+#wallStrip .wall.on{outline:2px solid var(--accent)}
+.wall img{width:100%;height:100%;object-fit:cover}
+#wallStrip .wall+button{position:absolute;right:0;top:0;padding:0 5px;background:#101825c9}
+#amDone{min-width:88px}
+#amCal{width:1010px}
+.amCalendar{display:grid;grid-template-columns:1.6fr 1fr;gap:24px}
+.amCalendar section{min-width:0}
+#calGrid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:14px}
+#calGrid small{font-size:11px;text-align:center;color:var(--sub);margin:3px 0}
+#calMonth{font:600 19px Consolas;margin-right:auto}
+#calGrid button{position:relative;isolation:isolate;height:clamp(38px,9vh,80px);padding:7px;align-items:flex-start;justify-content:flex-start;overflow:hidden;background:var(--bg);color:var(--sub);font:14px Consolas}
+#calGrid img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.74;z-index:-2}
+#calGrid button:has(img):before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(145deg,#000a,transparent 55%,#000a)}
+#calGrid button small{position:absolute;bottom:2px;right:7px;font:600 12px Consolas;color:white}
+#calGrid button:has(img){color:white}
+#calGrid button.today b{color:var(--accent);border-bottom:2px solid}
+#calGrid button.chosen{outline:2px solid var(--accent);outline-offset:-2px}
+#calLabel{font:600 14px/40px 'Segoe UI','Microsoft YaHei';color:var(--accent);letter-spacing:.05em}
+#calRows{display:grid;gap:5px;align-content:start;max-height:min(55vh,490px);overflow:auto}
+#calRows button{width:100%;justify-content:flex-start;text-align:left;padding:7px;gap:11px}
+#calRows span{min-width:0}
+#calRows b,#calRows small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#calRows small{margin-top:5px;font-size:11px;color:var(--sub)}
+#calRows img{height:56px;width:54px;object-fit:cover;flex-shrink:0}
+@media(max-width:760px){.amCalendar{grid-template-columns:1fr;gap:8px}#calGrid button{height:40px}#calRows{max-height:26vh}}
+@media(max-width:1180px){header{gap:5px}#query{min-width:110px;flex-shrink:1}#headline{font-size:13px}}

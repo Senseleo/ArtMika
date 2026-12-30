@@ -1,0 +1,74 @@
+/* The artwork is the brightest surface. Blue denotes an action or selection. */
+:root{--bg:#191b1f;--paper:#24262c;--ink:#edf0f5;--sub:#a7adbb;--hair:#393d46;--blue:#416fe1;--red:#8fb5ff;--accent:#93b9ff}
+body{font-family:"Segoe UI Variable","Microsoft YaHei UI","Microsoft YaHei",sans-serif}
+#side,#inspect{background:#22252b;border-color:#13151a}
+#logo,header,.infoHeader{height:56px;background:#262930;border-color:#17191e}
+#logo{padding-left:14px;gap:10px}
+#logo img{width:34px;height:34px;filter:drop-shadow(0 2px 3px #12183370)}
+#logo b{letter-spacing:2px;font-size:17px;color:#f5f7ff;font-weight:700}
+#logo span{font-size:10px;letter-spacing:.09em;color:#adb5c6}
+#logo small{font-size:11px;line-height:19px;color:#b6cbf8;background:#323b50;border:1px solid #414d65;border-radius:6px;padding:0 6px;font-weight:600;letter-spacing:.03em}
+#sidebarScroll,#vaultSide{scrollbar-gutter:stable}
+#side .sideLabel{color:#939daf;font-size:11px;font-weight:500}
+#sidebarScroll .sideBtn,#vaultSide .sideBtn{color:#d0d6e0;border-radius:7px}
+#side .sideBtn svg{color:#a7b3c9;stroke-width:1.65}
+#side .sideBtn small{font-variant-numeric:tabular-nums;color:#9ba6b9}
+#side .sideBtn.sel{background:#324875;color:#f4f7ff}
+#side .sideBtn.sel svg,#side .sideBtn.sel small{color:#accaff}
+#side .sideBtn.sel:hover{background:#395080}
+#side .sideBtn.sel span{font-weight:550}
+#vSwitch{background:#191c22;box-shadow:inset 0 0 0 1px #383e49;border-radius:9px}
+#vSwitch button{border-radius:6px;padding:0 10px;gap:5px}
+#vSwitch button svg{width:14px;height:14px}
+#vSwitch button[aria-pressed=true]{background:#3c4b69;color:#f5f7ff;box-shadow:0 1px 2px #080f2066,inset 0 1px 0 #ffffff12}
+#vSwitch button[aria-pressed=true] svg{color:#accbff}
+#vSwitch #starMode[aria-pressed=true] svg{color:#ff9fb1;fill:currentColor}
+#headline{letter-spacing:.02em;font-weight:600;font-size:15px}
+#total{color:#a9b6cb;background:#343946;padding:2px 6px;font-size:11px;font-weight:600;border-radius:5px;font-variant-numeric:tabular-nums}
+#query{background:#1a1d23;border-color:#404652;height:34px;border-radius:8px}
+#query:focus-within,#quickRef:focus-within,#newTag:focus,#notepad:focus{border-color:#608bfa;box-shadow:0 0 0 2px #527ffe22}
+#query #queryGo{color:#adc8ff}
+#query input::placeholder{color:#919bad}
+#refresh,#run,#startNow,#saveFile{background:#3869dc;background-image:linear-gradient(160deg,#477bf0 0%,#3865d9 85%);box-shadow:inset 0 1px 0 #ffffff20,0 1px 3px #0002;color:white;border-radius:7px}
+#refresh:hover,#run:hover,#startNow:hover,#saveFile:hover{filter:brightness(1.1)}
+#toolbar{background:#20232a;border-bottom-color:#12141a;height:42px}
+#toolbar #rangeButton{background:#2b374f;color:#a6c8ff;padding:0 8px;border-radius:6px}
+#toolbar #rangeButton:hover{background:#374664}
+.piece .picture,#thumb{border-radius:7px;background:#17191e}
+.piece .picture{box-shadow:0 1px 4px #0002}
+.piece:hover .picture{outline-color:#535e70;outline-offset:2px}
+.piece.selected .picture,.piece.selected:hover .picture{outline:2px solid #739eff;outline-offset:2px}
+.byline b{color:#d6dce8;letter-spacing:.01em}
+.byline span{color:#919bad;font-variant-numeric:tabular-nums}
+.selected .byline b{background:#304d83;color:#f3f6ff;border-radius:4px}
+#details .artname b{font-size:15px;font-weight:600;color:#f2f4fa}
+#details #palette{height:13px;border-radius:5px;margin:11px 0 14px}
+#details .vaultActions{gap:7px}
+#details .vaultActions button{gap:5px;padding:0 6px}
+#details .unitLabel{font-weight:550;color:#bdc6d7}
+#newTag,#notepad{background:#1a1d23;border-color:#3b414e;border-radius:7px}
+#details .workTag button{color:#bad2ff;background:#303e59}
+#details .workTag.auto button{color:#9cdaca;background:#2b4444}
+#details .workTag button:hover{color:white;filter:brightness(1.2)}
+#empty .artMark{width:112px;height:78px}
+.artMark img{width:68px;height:68px;border-radius:16px;box-shadow:none;filter:drop-shadow(0 6px 12px #15234999)}
+.artMark:before,.artMark:after{width:48px;height:59px;border-radius:9px}
+.miniSearch .suggest button,.rangeTags button,.welcomeBtns .secondary{border-radius:7px}
+#quickRef{background:#23262e;border-color:#3d4553;border-radius:10px}
+#manager{background:#25282f}
+#manager .sheetHead h2{font-size:21px;font-weight:600}
+.sheetTabs .current{color:#d5e5ff}
+#quickArt,#quickTags{border-color:#535b6b;background:#252933fa}
+@media(min-width:1261px){#details{padding:16px}#sidebarScroll{padding-top:11px}}
+@media(max-width:1290px){#vSwitch i{display:none}#vSwitch button{padding:0 8px}#headline{font-size:14px}}
+@media(max-width:1060px){#vSwitch button{padding:0 7px}#logo{padding-left:10px}#logo small{padding:0 4px}}
+@media(prefers-reduced-motion:no-preference){
+ #logo img,#vSwitch button,#toolbar button,.sideBtn,.rangeTags button,#quickRef,#query,.vaultActions button,.primary,.workTag button{transition:background-color .14s,color .14s,border-color .15s,box-shadow .16s,transform .16s,filter .15s}
+ #logo:hover img{transform:translateY(-1px) rotate(-4deg)}
+ #vSwitch button:active,.vaultActions button:active,.primary:active{transform:scale(.972)}
+ .piece .picture{transition:outline-color .14s}
+ #palette button{transition:flex-grow .16s}
+ #palette button:hover{flex-grow:1.4}
+ #manager[open]{animation:showSheet .19s cubic-bezier(.2,.8,.3,1)}
+ @keyframes showSheet{from{opacity:.55;transform:translateX(22px)}to{opacity:1;transform:none}}
+}
