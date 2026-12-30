@@ -25,11 +25,35 @@ const Priority=(()=>{
  }
  const retired=r=>!!SITES[r.site]?.archived;
  const blockedOrigin=r=>!!r.mhsFrom&&muted('mihuashi',r.mhsFrom);
+ const badgeKeys=['mhsVerified','mhsFeatured','mhsResident'];
+ function copyBadges(to,from){
+  if(!to.profile||to.profile!==from?.profile)return;
+  for(const key of badgeKeys)if(from[key]===true)to[key]=true;
+ }
+ const badgeRank=r=>r.mhsVerified===true||r.mhsFeatured===true?3:r.mhsResident===true?2:0;
+ function finished(r){
+  if(r.finishState==='draft'||Quality.unfinished(r))return false;
+  const text=[r.title,...(Array.isArray(r.hashtags)?r.hashtags:[]),r.text].join(' ');
+  if(/未完成|未完稿|没画完|未上色|半成品|草稿阶段|未定稿|未精修|绘制中|还在画|待完稿|未交稿|not finished|\bwip\b/i.test(text))return false;
+  return r.finishState==='finished'||/完整成稿|完稿|定稿|精修完成|精细成稿|精细立绘|成品(?:展示|图)|完成(?:稿|图|作品)|最终(?:稿|成品|版)|已完成|仕上げました|完成イラスト|완성작|\b(?:fully rendered|finished (?:piece|artwork|illustration)|final (?:illustration|render|artwork))\b/i.test(text);
+ }
+ function mhsRank(r){
+  if(r?.site!=='mihuashi'||!r.artistId||!AccountKey.of(r)?.endsWith('/'+r.artistId))return 0;
+  return badgeRank(r)||(finished(r)?1:0);
+ }
+ function mhsLabel(r){
+  const rank=mhsRank(r);
+  return rank===3?(r.mhsFeatured?'优选画师':'认证画师'):rank===2?'入驻画师':rank===1?'完稿线索':'';
+ }
+ function mhsScore(r){
+  const rank=mhsRank(r);
+  return rank*2+Number(rank>=2&&finished(r));
+ }
  function evidence(r){
   if(r.site==='artstation')return 'ArtStation 作品页';
   if(!AccountKey.of(r))return '';
   if(r.site==='pinterest')return 'Pinterest · 可定位创作者主页';
-  if(r.site==='mihuashi'&&r.artistId)return r.signedIn?'米画师 · 画师公开作品':'米画师 · 游客公开作品';
+  if(r.site==='mihuashi'&&r.artistId)return '米画师 · '+(mhsLabel(r)||(r.signedIn?'画师公开作品':'游客公开作品'));
   if(r.mhsFrom&&r.mhsTarget&&AccountKey.of(r)===r.mhsTarget)return '米画师主页列出的账号';
   return '';
  }
@@ -83,19 +107,24 @@ const Priority=(()=>{
  }
  async function capture(batch,source,signal,focus=false){
   if(!state().guest&&!focus||/登录|验证|受限|频繁|请求过多/.test(batch.note||''))return [];
-  const byProfile=new Map(),people=[],notes=[];
+  const byProfile=new Map(),people=[],notes=[],completed=new Map();
   for(const r of batch.items){
    if(!r.artistId||Dismiss.skipped(r)||['risk','skip','draft','other'].includes(judge(r)[0]))continue;
-   byProfile.set(r.profile,{id:r.artistId,profile:r.profile,name:r.author});
+   const person=byProfile.get(r.profile)||{id:r.artistId,profile:r.profile,name:r.author};
+   copyBadges(person,r);
+   byProfile.set(r.profile,person);
+   if(finished(r))completed.set(r.profile,(completed.get(r.profile)||0)+1);
   }
   for(const a of batch.artists||[]){
    if(!allowed(a)||focus&&a.profile!==source.exact)continue;
    if(!byProfile.has(a.profile)&&batch.items.some(it=>it.profile===a.profile))continue;
+   copyBadges(a,byProfile.get(a.profile));
    byProfile.set(a.profile,a);
   }
   const roster=[...byProfile.values()].filter(allowed);
-  // Rotate previously checked artists behind new ones. Keep the number of page reads bounded.
-  roster.sort((a,b)=>(latest(a.profile)?.time||0)-(latest(b.profile)?.time||0));
+  // Give artist badges and completed work priority within the same two-page budget.
+  roster.sort((a,b)=>badgeRank(b)-badgeRank(a)||(completed.get(b.profile)||0)-(completed.get(a.profile)||0)||
+    (latest(a.profile)?.time||0)-(latest(b.profile)?.time||0));
   for(const a of roster.slice(0,focus?1:2)){
    signal.throwIfAborted();
    let owner=a,detail=null;
@@ -109,15 +138,23 @@ const Priority=(()=>{
    }
    const entry={id:a.id,profile:a.profile,name:String(owner.name||a.name||latest(a.profile)?.name||'').slice(0,84),
     links:cleanLinks(owner.externalProfiles),candidates:[],time:Date.now()};
+   copyBadges(entry,a);copyBadges(entry,owner);
+   for(const item of detail?.items||[]){
+    if(item.artistId===a.id&&AccountKey.of(item)===a.profile)copyBadges(entry,item);
+   }
    remember(entry);people.push(entry);
    for(const item of detail?.items||[]){
     if(batch.items.length>=30)break;
     if(item.artistId!==a.id||AccountKey.of(item)!==a.profile||batch.items.some(r=>r.id===item.id))continue;
     batch.items.push(item);
    }
+   for(const item of batch.items)if(item.artistId===a.id)copyBadges(item,entry);
    if(notes.length)break;
   }
-  if(people.length)batch.note=[(batch.signedIn?'登录后读取 ':'游客读取 ')+people.length+' 位画师主页，找到 '+people.reduce((n,a)=>n+a.links.length,0)+' 个外站账号',...notes].join(' · ');
+  if(people.length){
+   prioritizeMhs(batch);
+   batch.note=[(batch.signedIn?'登录后读取 ':'游客读取 ')+people.length+' 位画师主页，找到 '+people.reduce((n,a)=>n+a.links.length,0)+' 个外站账号',...notes].join(' · ');
+  }
   return people;
  }
  function targets(people,focus=false){
@@ -142,7 +179,17 @@ const Priority=(()=>{
   }
   return [...result.values(),...fuzzy.values()].slice(0,focus?14:4);
  }
+ function prioritizeMhs(batch){
+  const artists=new Map((batch.artists||[]).map(a=>[a.profile,a])),scores=new Map();
+  for(const row of batch.items){
+   const artist=artists.get(row.profile);
+   if(artist&&artist.id===row.artistId)copyBadges(row,artist);
+   scores.set(row,mhsScore(row));
+  }
+  batch.items.sort((a,b)=>scores.get(b)-scores.get(a));
+ }
  function refine(batch,s){
+  if(s.site==='mihuashi')prioritizeMhs(batch);
   if(s.matchName){
    const a=latest(s.mhsFrom),found=new Set();
    for(const r of batch.items){
@@ -168,14 +215,21 @@ const Priority=(()=>{
  }
  function order(ids,rows,fresh){
   const byId=new Map(rows.map(r=>[r.id,r]));
-  const score=r=>(fresh.has(r.id)?8:0)+(Quality.role(r)?4:0)+(known(r)?2:r.mhsFrom?1:0);
-  return ids.sort((a,b)=>score(byId.get(b))-score(byId.get(a)));
+  // Score once per item, preserving freshness, character and named-artist tiers.
+  const scores=new Map();
+  for(const id of ids){
+   const r=byId.get(id);
+   const base=(fresh.has(id)?8:0)+(Quality.role(r)?4:0)+(known(r)?2:r.mhsFrom?1:0);
+   scores.set(id,base*8+mhsScore(r));
+  }
+  return ids.sort((a,b)=>scores.get(b)-scores.get(a));
  }
  function accounts(list){
   return cleanLinks(list).map(v=>link(v,esc(SITES[siteOf(new URL(v).hostname)].name)+' '+icon('external',11),'link')).join('　');
  }
  function trace(a){
-  return '<div class="traceRow"><div><b>'+link(a.profile,esc(nameOf(a))+' '+icon('external',12))+'</b><small>米画师 ID '+esc(a.id)+'</small><p>'+
+  const badge=mhsLabel({...a,site:'mihuashi',artistId:a.id});
+  return '<div class="traceRow"><div><b>'+link(a.profile,esc(nameOf(a))+' '+icon('external',12))+'</b><small>米画师 ID '+esc(a.id)+(badge?' · '+badge:'')+'</small><p>'+
     (a.links.length?'主页外链　'+accounts(a.links):'暂无公开外链')+
     (a.candidates.length?'<br>同名待核对　'+accounts(a.candidates):'')+'</p></div>'+
     '<button type="button" class="link" data-follow="'+esc(a.profile)+'">定向找图</button></div>';
@@ -183,7 +237,8 @@ const Priority=(()=>{
  function detail(r){
   const id=AccountKey.of(r);
   if(r.site==='mihuashi'&&id){
-   const a=latest(id)||{id:r.artistId||id.split('/').pop(),name:r.author,profile:id,links:[],candidates:[]};
+   const a={id:r.artistId||id.split('/').pop(),name:r.author,profile:id,links:[],candidates:[],...latest(id)};
+   copyBadges(a,r);
    return '<div class="unit traceDetail">'+trace(a)+'</div>';
   }
   return id?'<div class="traceDetail">'+link(id,(known(r)?'优先画师':'画师主页')+' '+icon('external',12),'link')+
@@ -194,7 +249,7 @@ const Priority=(()=>{
   const check=(key,on,label)=>'<input type="checkbox" aria-label="'+esc(label)+'" data-priority="'+key+'" '+(on?'checked ':'')+(busy?'disabled':'')+'>';
   const mode=(key,title,desc)=>'<label class="row"><div><b>'+title+'</b><p>'+desc+'</p></div>'+check(key,settings[key],title)+'</label>';
   return '<section class="priorityPane">'+
-    mode('guest','米画师 · 跨站找画师','一键刷新先取公开配图和 ID，每轮选最多两位查看主页。仅在选中平台追踪外链，同名候选不进入图库。')+
+    mode('guest','米画师 · 跨站找画师','优先有认证、优选或入驻标识的画师及有完稿线索的作品。每轮最多查看两位画师的公开主页，仅在选中的平台跟进外链。')+
     (recent.length?'<details open><summary>最近发现的画师 · '+recent.length+'</summary><div class="traceList">'+recent.map(trace).join('')+'</div></details>':'')+
     mode('enabled','优先刷新知名画师','按账号轮换，自动放宽画风和手绘声明。米画师需确认已登录。AI 生成标记、未完成和屏蔽规则仍生效。')+
     '<div class="priorityAdd"><input type="text" id="priorityID" maxlength="220" placeholder="粘贴五站画师主页或输入 pixiv 数字 ID"><button type="button" id="priorityAdd">添加画师</button></div>'+
@@ -248,5 +303,5 @@ const Priority=(()=>{
   if(btn.dataset.unpin){state().custom=state().custom.filter(x=>x.id!==btn.dataset.unpin);state().cursor=0;state().cursors={};panelSaved();return}
   if(btn.dataset.follow)refresh('artist',btn.dataset.follow);
  });
- return {known,cleanLinks,retired,evidence,blockedOrigin,lead,targets,manual,capture,refine,order,count,detail,panel:panelHTML};
+ return {known,mhsRank,mhsLabel,cleanLinks,retired,evidence,blockedOrigin,lead,targets,manual,capture,refine,order,count,detail,panel:panelHTML};
 })();

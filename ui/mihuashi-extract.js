@@ -45,15 +45,15 @@ function collectMihuashi(options={}) {
   if(banners.some(x=>/仅好友可见|私密主页|付费(?:后|才能|可|查看|解锁)|会员专享|解锁后|禁止访问|暂不公开|不可查看/.test(x)))return result('米画师页面未公开，已停止读取',true);
   // A preference or saved session alone is not proof of login. Only inspect visible
   // site navigation controls. No storage, cookie, account name or account ID is read.
-  const navigation='header,[role="banner"],nav,[role="navigation"],.navbar,.site-header,.app-header,.user-menu,.account-menu';
+  const navigation='header,[role="banner"],nav,[role="navigation"],.navbar,.site-header,.app-header,.mhs-header,.header-bar,.user-menu,.account-menu';
   if(options.userSession===true){
     let positive=false,negative=false;
     for(const bar of document.querySelectorAll(navigation)){
       if(!visible(bar)||bar.closest('article,li.artwork-item,.profile-header,.profile-info,.user-info,.artist-info,.artwork-card,.artwork-detail,.comment,.artist-card,.user-card'))continue;
-      for(const el of bar.querySelectorAll('button,a,[role="menuitem"],[role="button"],[aria-label],[title]')){
+      for(const el of bar.querySelectorAll('button,a,[role="menuitem"],[role="button"],[aria-label],[title],.header-bar__nav-href,.login-btn,.header-bar__login')){
         if(!visible(el)||el.closest('article,.profile-header,.profile-info,.artist-info,.artwork-card,.comment,.artist-card,.user-card'))continue;
         const labels=[el.getAttribute('aria-label'),el.getAttribute('title')];
-        if(el.matches('button,a,[role="button"],[role="menuitem"]')&&!el.children.length)labels.push(el.innerText);
+        if(el.matches('button,a,[role="button"],[role="menuitem"],.header-bar__nav-href,.login-btn,.header-bar__login'))labels.push(el.innerText);
         if(el.matches('button,a,[role="button"],[role="menuitem"]'))for(const span of el.querySelectorAll('span')){
           if(!span.children.length&&visible(span))labels.push(span.innerText);
         }
@@ -62,7 +62,7 @@ function collectMihuashi(options={}) {
           if(/^(?:退出登录|退出账号|安全退出|登出|我的主页|个人中心|我的米画师|账号设置|账户设置|我的账号|我的头像|sign out|log out|my profile)$/i.test(label))positive=true;
         }
       }
-      if(Array.from(bar.querySelectorAll('[data-testid="current-user-avatar"],.current-user-avatar,.logged-in .user-avatar,.user-menu .my-avatar')).some(el=>visible(el)&&!el.closest('article,.profile-header,.artwork-card,.user-card')))positive=true;
+      if(Array.from(bar.querySelectorAll('[data-testid="current-user-avatar"],.current-user-avatar,.logged-in .user-avatar,.user-menu .my-avatar,.header-bar .header-bar__avatar,.header-bar .user-menu,.header-bar .header-bar__user-avatar,.header-bar .user-avatar,.header-bar .header-bar__user .mhs-avatar,.mhs-header .user-menu .avatar')).some(el=>visible(el)&&!el.closest('article,.profile-header,.artist-info,.artwork-card,.comment,.artist-card,.user-card')))positive=true;
     }
     signedIn=positive&&!negative;
   }
@@ -103,9 +103,44 @@ function collectMihuashi(options={}) {
   // Only a public artist page may declare external identities. A link from a
   // gallery tile, description of a commission, comment or recommendation is not evidence.
   const bioSelector='.profile-bio,.user-introduction .user-about,.profile-signature,.profile-intro,.profile-description,.profile-social,.profile-links,.user-bio,.user-signature,.user-intro,.user-description,.user-social,.social-links,.social-accounts,.artist-bio,.artist-intro,.artist-social,.artist-links,[data-profile-bio],[data-social-links],.profile-header .bio,.profile-header .signature,.profile-header .social,.profile-header .intro,.profile-header .description,.profile-header .links,.user-info .signature,.user-info .intro,.user-info .social,.artist-info .social,[class*="profile-bio" i],[class*="profile-intro" i],[class*="social-links" i],[class*="user-bio" i]';
+  // Honor platform badges in a single artist's visible byline only. A nickname,
+  // post, self-description, real-name check or business badge is not artist verification.
+  const bylines='.modal-author,.profile-header,.user-profile,.profile-info,.artist-info,.user-info,.artist-card,.user-card,.painter-card,.illustrator-card,.artwork-author,.artwork-cell__author,.author-info,.author,.artist-badges';
+  const badges='.artist-badges .mhs-badge,.mhs-badge,.artist-badges .badge-content,.avatar-wrapper__badge,.artist-badge,.verified-artist,.resident-artist,.artist-verified,.artist-resident,[data-artist-badge]';
+  const excludedBadge=bioSelector+',.comment,.comments,.repost,.description,.artwork-description,.artwork-title,.signature,.recommend,.recommendations,.related,.user-about,.caption,.tags,.intro,.bio,blockquote,[contenteditable="true"]';
+  function artistMarks(root,person){
+    const marks={};
+    if(!root)return marks;
+    for(const el of root.querySelectorAll(badges)){
+      if(!visible(el)||el.closest(excludedBadge))continue;
+      if(owner&&root.matches('.profile-header,.user-profile,.profile-info,.user-info,.artist-info')&&el.closest('.artist-card,.user-card,.painter-card,.illustrator-card,.artwork-card,.artwork-item,.artwork-cell'))continue;
+      const line=el.closest(bylines);
+      if(!line&&!el.closest('a[href*="/profiles/"],a[href*="/users/"]'))continue;
+      const area=el.closest('.modal-author,.profile-header,.user-profile,.artist-info,.artist-card,.user-card,.painter-card,.illustrator-card,.artwork-author,.artwork-cell__author,.author-info,.author')||root;
+      if(person){
+        const link=el.closest('a[href]'),linked=link&&userLink(link.href);
+        if(linked&&linked.profile!==person.profile)continue;
+        const links=[...area.querySelectorAll('a[href]')].filter(visible).map(a=>userLink(a.href)).filter(Boolean);
+        if(links.some(a=>a.profile!==person.profile))continue;
+        if(!linked&&!links.length&&owner?.profile!==person.profile)continue;
+      }
+      const labels=[el.innerText,...['title','aria-label','alt','data-artist-badge'].map(key=>el.getAttribute(key))];
+      for(const name of labels.map(clean)){
+        if(/^(?:米画师)?(?:官方)?优选画师$/.test(name))marks.mhsFeatured=true;
+        if(/^(?:米画师)?(?:官方)?(?:已认证画师|认证画师|画师已认证|已通过画师认证)$/.test(name))marks.mhsVerified=true;
+        if(/^(?:米画师)?(?:已入驻画师|入驻画师|画师已入驻|已入驻米画师)$/.test(name))marks.mhsResident=true;
+      }
+    }
+    return marks;
+  }
+  function marksOf(person){
+    const flags={};
+    for(const key of ['mhsVerified','mhsFeatured','mhsResident'])if(person?.[key]===true)flags[key]=true;
+    return flags;
+  }
   const remember=entry=>{
     const old=artists.get(entry.profile);
-    if(old){old.name||=entry.name;return old}
+    if(old){old.name||=entry.name;Object.assign(old,marksOf(entry));return old}
     if(artists.size>=limit)return entry;
     artists.set(entry.profile,entry);return entry;
   };
@@ -138,7 +173,10 @@ function collectMihuashi(options={}) {
       }
     }
     owner.externalProfiles=[...links].slice(0,14);
-    if(owner.name||links.size)remember(owner);
+    for(const header of document.querySelectorAll('.profile-header,.user-profile,.profile-info,.user-info,.artist-info')){
+      if(outsideTiles(header)&&!header.closest('article'))Object.assign(owner,artistMarks(header,owner));
+    }
+    if(owner.name||links.size||Object.keys(marksOf(owner)).length)remember(owner);
   }
   function cardFor(img){
     const boundary=img.closest(cardSelector);
@@ -221,7 +259,7 @@ function collectMihuashi(options={}) {
       if(state||modal||detail||control!==img||!img.matches('img.artwork-cell__image,.user-artwork__image > img.mhs-img__img')||guarded(img))return false;
     }
     const oldPage=location.href,oldKey=imageKey(img);
-    const session=state||{count:0,owner:owner?.profile||'',seen:[]};
+    const session=state||{count:0,owner:owner?.profile||'',ownerMarks:marksOf(owner),seen:[]};
     session.count++;session.pending=true;session.clicked=false;session.time=Date.now();
     session.expect=next?'':oldKey;session.thumb=next?'':img.currentSrc||img.src;
     document[key]=session;
@@ -256,6 +294,8 @@ function collectMihuashi(options={}) {
     if(owners.size!==1)return result('画师身份暂未明确');
     const by=[...owners.values()][0];
     if(state?.owner&&by.profile!==state.owner)return result('账号不一致，已停止读取',true);
+    if(state?.owner===by.profile)Object.assign(by,marksOf(state.ownerMarks));
+    Object.assign(by,artistMarks(modal.querySelector('.modal-author'),by));
     const side=modal.querySelector('.artwork-modal__sidebar');
     const title=clean(side?.querySelector('h1,h2,h3,.artwork-title')?.innerText||img.alt||img.title).slice(0,140);
     let description=clean(side?.innerText);
@@ -279,7 +319,7 @@ function collectMihuashi(options={}) {
       choices.thumb=state.thumb;
     }
     remember(by);
-    items.push({site:'mihuashi',url:detail,...choices,title,text,author:by.name||'米画师 '+by.id,profile:by.profile,artistId:by.id,externalProfiles:[],width:img.naturalWidth,height:img.naturalHeight,hashtags});
+    items.push({site:'mihuashi',url:detail,...choices,title,text,author:by.name||'米画师 '+by.id,profile:by.profile,artistId:by.id,...marksOf(by),externalProfiles:[],width:img.naturalWidth,height:img.naturalHeight,hashtags});
     if(state?.pending){
       state.last=detail;state.pending=false;state.seen.push(asset);
       const next=modal.querySelector('i.artwork-modal__next-btn.el-icon-arrow-right');
@@ -306,10 +346,11 @@ function collectMihuashi(options={}) {
     const caption=clean(pair.node.innerText).slice(0,3200);
     const text=[title,clean(img.alt),visibleLabels(pair.node),caption].filter(Boolean).join(' ').slice(0,5500);
     if(inaccessible.test(text)||/(?:^|\s)(?:广告|赞助商|sponsored|promoted by)(?:\s|$)/i.test(text))continue;
+    Object.assign(pair.who,artistMarks(pair.node,pair.who));
     const by=remember(pair.who);
     const hashtags=[...new Set([...text.matchAll(/#([\p{L}\p{N}_-]{1,70})/gu)].map(x=>x[1]))].slice(0,32);
     src.hash='';
-    items.push({site:'mihuashi',url:pair.post,...imageChoices(img,src.href,width),title,text,author:by.name||'米画师 '+by.id,profile:by.profile,artistId:by.id,externalProfiles:by.externalProfiles,width,height,hashtags});
+    items.push({site:'mihuashi',url:pair.post,...imageChoices(img,src.href,width),title,text,author:by.name||'米画师 '+by.id,profile:by.profile,artistId:by.id,...marksOf(by),externalProfiles:by.externalProfiles,width,height,hashtags});
     seen.add(pair.post);first||=img;
   }
   // Gallery search also returns artist cards with links but no loaded thumbnail yet.
@@ -317,16 +358,32 @@ function collectMihuashi(options={}) {
     for(const a of document.querySelectorAll('.artist-card a[href],.user-card a[href],.painter-card a[href],.illustrator-card a[href],.artwork-card a[href],.artwork-item a[href]')){
       const person=userLink(a.href);
       if(!person||guarded(a)||unavailable(a.closest('.artist-card,.user-card,.painter-card,.illustrator-card,.artwork-card,.artwork-item')))continue;
-      person.name=nameOf(a);if(person.name)remember(person);
+      person.name=nameOf(a);
+      if(person.name){
+        Object.assign(person,artistMarks(a.closest('.artist-card,.user-card,.painter-card,.illustrator-card,.artwork-card,.artwork-item'),person));
+        remember(person);
+      }
       if(artists.size>=limit)break;
     }
   }
   if(!items.length&&!detail&&options.advance){
     const selector=owner?'.artworks-panel__artworks-wrapper .masonry-artwork.user-artwork .user-artwork__image > img.mhs-img__img':
       '.artworks-wrapper__main .virtual-list section.artwork-cell.masonry-artwork img.artwork-cell__image';
+    const candidates=[];
     for(const img of document.querySelectorAll(selector)){
       const card=img.closest('.user-artwork,.artwork-cell');
       if(!card||unavailable(card)||card.querySelector('a[href]'))continue;
+      // Prominence on a virtual tile only chooses the first preview. Read the
+      // badge again against the modal byline before crediting a particular ID.
+      if(owner){
+        if(openPreview(img,img,false))return result('正在打开公开作品预览',false,true);
+        continue;
+      }
+      const flags=artistMarks(card);
+      candidates.push({img,rank:flags.mhsFeatured||flags.mhsVerified?2:flags.mhsResident?1:0});
+      if(candidates.length>=limit)break;
+    }
+    for(const {img} of candidates.sort((a,b)=>b.rank-a.rank)){
       if(openPreview(img,img,false))return result('正在打开公开作品预览',false,true);
     }
   }

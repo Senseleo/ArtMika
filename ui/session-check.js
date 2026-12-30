@@ -20,26 +20,26 @@ function inspectSession(site,root=document,route=location.pathname){
   if(/登录(?:状态)?已(?:过期|失效)|请重新登录|会话已过期|扫码登录|手机号登录|登录后继续|session (?:has )?expired|log in again|再度ログイン/i.test(t))gate=true;
  }
  const personal={
-  x:'[data-testid="SideNav_AccountSwitcher_Button"],[data-testid="AppTabBar_Profile_Link"]',
-  pixiv:'header a[href*="/dashboard"],header a[href*="/manage/illusts"],header a[href*="/bookmark_new_illust"],[data-testid=user-menu-button]',
+  x:'[data-testid="SideNav_AccountSwitcher_Button"],[data-testid="AppTabBar_Profile_Link"],[data-testid="SideNav_NewTweet_Button"],[data-testid="AppTabBar_DirectMessage_Link"]',
+  pixiv:'header a[href*="/dashboard"],header a[href*="/manage/illusts"],header a[href*="/bookmark_new_illust"],[data-testid=user-menu-button],:is(header,nav,[class*="Header_"],[role=banner]) :is(a[href*="/manage/illusts"],a[href*="/bookmark_new_illust"],a[href*="/messages.php"],a[href*="/dashboard"],[aria-label="User menu"],[data-gtm-value="user-menu"])',
   xiaohongshu:'.side-bar .user.side-bar-component a[href*="/user/profile/"],.side-bar .user-avatar a[href*="/user/profile/"],.side-bar a.user[href*="/user/profile/"]',
-  pinterest:'[data-test-id="header-profile"],[data-test-id="header-profile-button"],[data-test-id="header-accounts-options-button"]',
-  mihuashi:'.site-header .current-user-avatar,.navbar .user-menu .my-avatar,.mhs-header .user-menu .avatar',
-  huaban:'#header .logged-in .avatar,#header .user-nav a[href*="/settings"],.header .user-menu .my-avatar',
+  pinterest:'[data-test-id="header-profile"],[data-test-id="header-profile-button"],[data-test-id="header-accounts-options-button"],[data-test-id="header-profile-link"],[data-test-id="header-account-switcher"],[data-test-id="header-notifications-button"]',
+  mihuashi:'.site-header .current-user-avatar,.navbar .user-menu .my-avatar,.mhs-header .user-menu .avatar,.header-bar :is(.header-bar__avatar,.header-bar__user-avatar,.user-menu .avatar,.user-avatar,.header-bar__user .mhs-avatar,a[href^="/me/"],a[href^="/account/"]),.header-bar__user-avatar',
+  huaban:'#header .logged-in .avatar,#header .user-nav a[href*="/settings"],.header .user-menu .my-avatar,:is(nav,header,#header,.header) :is(.user-nav .avatar,.user-menu .avatar,a[href^="/settings/"],a[href^="/notifications/"],[data-testid="user-menu"])',
   artstation:'.navbar .current-user-menu,.navbar .user-menu .user-avatar,.navbar a[href^="/myartstation/"]'
  };
  if(!Object.hasOwn(personal,site))return 'unknown';
  const guests={
-  x:'[data-testid=loginButton],[data-testid=login],[data-testid=LoginForm_Login_Button]',
+  x:'[data-testid=loginButton],[data-testid=login],[data-testid=LoginForm_Login_Button],a[href="/i/flow/login"]',
   xiaohongshu:'.side-bar .login-btn,.login-container .login-btn',
-  pinterest:'[data-test-id=login-button],[data-test-id=simple-login-button]',
-  pixiv:'a[href^="https://accounts.pixiv.net/login"],a[href^="https://accounts.pixiv.net/zh/login"]'
+  pinterest:'[data-test-id=login-button],[data-test-id=simple-login-button],[data-test-id=login-button-container] button',
+  pixiv:'a[href^="https://accounts.pixiv.net/login"],a[href^="https://accounts.pixiv.net/zh/login"],a[href^="https://accounts.pixiv.net/"][href*="/login"],[class*="SignupCard_signupForm"]'
  };
  let yes=has(personal[site]),no=gate||!!(guests[site]&&has(guests[site]));
- const nav='header,nav,[role=banner],[role=navigation],.navbar,.header,#header,.top-nav,.top-bar,.site-header,.app-header,.mhs-header,.user-menu,.account-menu,.side-bar,.header-container,[data-test-id=header]';
- const positive=/^(?:退出登录|退出账号|安全退出|登出|我的主页|我的米画师|账号设置|账户设置|我的账号|我的头像|个人中心|我的收藏|我的作品|我的画板|ログアウト|マイページ|作品管理|マイピク|アカウント設定|log ?out|sign out|my (?:profile|account|artwork|boards|bookmarks)|account settings|edit profile|switch accounts?)$/i;
+ const nav='header,nav,[role=banner],[role=navigation],.navbar,.header,#header,.top-nav,.top-bar,.site-header,.app-header,.mhs-header,.user-menu,.account-menu,.side-bar,.header-container,.header-bar,.header-bar__nav,.header-wrapper,.main-menu-bar,[class*="Header_"],[class*="UserMenu_"],[data-test-id=header]';
+ const positive=/^(?:退出登录|退出账号|安全退出|登出|我的主页|我的米画师|账号设置|账户设置|我的账号|我的头像|个人中心|我的收藏|我的作品|我的画板|我的关注|个人主页|个人设置|编辑个人资料|编辑资料|我的主页设置|用户菜单|管理作品|作品管理|ブックマーク|フォロー新着|プロフィールを編集|ユーザーメニュー|アカウントメニュー|user menu|your profile|account menu|view your profile|내 프로필|ログアウト|マイページ|作品管理|マイピク|アカウント設定|log ?out|sign out|my (?:profile|account|artwork|boards|bookmarks)|account settings|edit profile|switch accounts?)$/i;
  const negative=/^(?:(?:立即|请|去|用户|账号|手机|扫码)?登[录入](?:账号|或注册|\s*[|/·]\s*注册)?|注册\s*[|/·]\s*登录|sign ?in|log ?in|login \/ register|ログイン|로그인|登入或註冊|iniciar sesión|anmelden|se connecter)$/i;
- if(site==='x'&&route==='/'&&!yes){
+ if(site==='x'&&/^\/(?:home\/?|i\/flow\/login\/?|)$/.test(route)&&!yes){
   const providers=new Set();
   for(const b of root.querySelectorAll('button,[role=button],a')){
    if(!visible(b))continue;
@@ -51,7 +51,7 @@ function inspectSession(site,root=document,route=location.pathname){
   if(providers.size>=2)no=true;
  }
  const onLogin=/\/(?:login|signin|sign_in|sign-in)\/?$/i.test(route);
- for(const el of root.querySelectorAll('button,a,[role=button],[role=menuitem],.login-btn,.login-button,.user-login,[aria-label],[title],[data-testid=current-user-avatar],.current-user-avatar,.logged-in .user-avatar,.user-menu .my-avatar')){
+ for(const el of root.querySelectorAll('button,a,[role=button],[role=menuitem],.login-btn,.login-button,.user-login,.header-bar__nav-href,:is(nav,header,.header-bar,.user-menu,.account-menu,#header,.header,[class*="Header_"]) :is(span,div[class*="login" i],li),[aria-label],[title],[data-testid=current-user-avatar],.current-user-avatar,.logged-in .user-avatar,.user-menu .my-avatar')){
   const bar=el.closest(nav);
   if(!bar&&!el.closest(dialog)&&!onLogin&&!el.matches('button,a,[role=button]'))continue;
   if(!visible(el))continue;

@@ -91,6 +91,9 @@ const artViewer = (() => {
     position = i;
     current = r;
     $('#saveOriginal').onclick=()=>Vault.save(current);
+    $('#traceOriginal').textContent=r.site==='local'?'定位文件':'溯源原图';
+    $('#saveOriginal').textContent=r.site==='local'?'另存为':'保存原图';
+    $('#saveOriginal').title=$('#saveOriginal').textContent+' · Ctrl+S';
     $('#traceOriginal').onclick=()=>Vault.trace(current);
     if (!view.open) {
       view.showModal();

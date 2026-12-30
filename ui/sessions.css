@@ -41,3 +41,12 @@
 .sheetBody:has(.sessionRows) .loginHint{margin-top:0;padding-top:13px}
 @media(max-width:445px){.sessionRow{gap:8px;padding:8px}.sessionInfo{width:89px}.sessionRow button,.sessionPublic{width:65px}.sessionHead b{font-size:12px}.sessionRow .mark{width:24px;height:24px}}
 @media(max-height:795px){.sessionRow{min-height:49px;padding-top:5px;padding-bottom:5px}.sessionHead{margin-bottom:9px}}
+
+.sessionRows .sessionRow{gap:8px;padding:8px 10px}
+.sessionRows .sessionRow .sessionRetry{display:grid;place-items:center;color:#a3bde1;background:transparent;border-color:transparent;width:26px;flex-shrink:0;padding:0}
+.sessionRows .sessionRow .sessionRetry:not(:disabled):hover{background:#405371;color:white}
+.sessionRow .sessionRetry:disabled{opacity:.45}
+.sessionRow.probing .sessionRetry svg{animation:sessionTurn 1.6s linear infinite}
+.sessionRow .sessionPublic{margin-right:34px}
+@keyframes sessionTurn{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.sessionRow.probing .sessionRetry svg{animation:none}}

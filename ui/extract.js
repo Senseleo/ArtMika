@@ -362,6 +362,7 @@ function collectVisibleArt(site, options = {}) {
     }
     if (!author && site === 'pinterest' && profile) author=profile.split('/').pop();
     if (!author && site === 'xiaohongshu') author = label(first(card,'.author .name,.author-wrapper .username')).slice(0,90);
+    if (!author && profile && (site==='pixiv'||site==='xiaohongshu')) author=(site==='pixiv'?'pixiv ':'小红书 ')+profile.split('/').pop();
     return {author,profile};
   }
   const media='img'+(station||site==='huaban'||site==='xiaohongshu'?',[style*="background-image"]':'');

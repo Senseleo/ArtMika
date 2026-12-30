@@ -19,9 +19,22 @@ const TagSearch=(()=>{
   }).slice(0,48);
   sourceCache.set(r,{title:r.title,text:r.text,raw:r.hashtags,tags});return tags;
  }
- function tags(r){const found=new Set();return unique(Vault.tags(r)).filter(t=>{const k=canonical(t);if(found.has(k))return false;found.add(k);return true})}
  const canonical=v=>key(IpTags.norm(clean(v)));
- function has(r,word){const k=canonical(word);return !!k&&tags(r).some(t=>canonical(t)===k)}
+ // Recheck the raw list so edits, automatic tags and exclusions take effect
+ // immediately even if the catalog keeps using the same row object.
+ const tagCache=new WeakMap(),tagOrder=new Intl.Collator('zh-CN');
+ function tagData(r){
+  const raw=Vault.tags(r),prev=tagCache.get(r);
+  if(prev&&raw.length===prev.raw.length&&raw.every((v,i)=>v===prev.raw[i]))return prev;
+  const keys=new Set(),names=[];
+  for(const t of unique(raw)){
+   const k=canonical(t);if(keys.has(k))continue;
+   keys.add(k);names.push(t);
+  }
+  const data={raw,keys,names};tagCache.set(r,data);return data;
+ }
+ function tags(r){return tagData(r).names.slice()}
+ function has(r,word){const k=canonical(word);return !!k&&tagData(r).keys.has(k)}
 
  // Existing callers set a plain tag. Only combinations require an internal representation.
  const prefix='\u001eT:';
@@ -44,22 +57,22 @@ const TagSearch=(()=>{
    previous=value;const f=unpack(value);
    filter={yes:f.yes.map(canonical),no:f.no.map(canonical),any:f.any};
   }
-  const own=new Set(tags(r).map(canonical));
+  const own=tagData(r).keys;
   return !filter.no.some(k=>own.has(k))&&(!filter.yes.length||filter.yes[filter.any?'some':'every'](k=>own.has(k)));
  }
  function counts(pool){
   const all=new Map();
-  for(const r of pool)for(const t of tags(r)){
+  for(const r of pool)for(const t of tagData(r).names){
    const k=key(t);
    if(!all.has(k))all.set(k,{name:t,k,ids:new Set()});
    all.get(k).ids.add(r.fingerprint||r.id);
   }
-  return Array.from(all.values(),v=>({name:v.name,k:v.k,n:v.ids.size})).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name,'zh-CN'));
+  return Array.from(all.values(),v=>({name:v.name,k:v.k,n:v.ids.size})).sort((a,b)=>b.n-a.n||tagOrder.compare(a.name,b.name));
  }
  function words(input){
   const t=clean(input).replace(/(^|[\s,、;])[-−]#/gu,'$1-');
   if(!t)return [];
-  const full=index.find(x=>canonical(x.name)===canonical(t));
+  const full=exact.get(canonical(t));
   const parts=full?[full.name]:t.split(/[\s,，、;；]+|(?=#)/u);
   return parts.map(v=>({word:clean(v.replace(/^[-−]/,'')),minus:/^[-−]/.test(v)})).filter(x=>x.word);
  }
@@ -67,6 +80,7 @@ const TagSearch=(()=>{
   const parts=(arr,minus)=>arr.flatMap(t=>t.split(/[\s,#，、;；]+/).map(w=>w.replace(/^[-−]+/,'')).filter(Boolean).map(w=>minus?'-'+w:w));
   return [...parts(f.yes,false),...parts(f.no,true)].join(' ');
  }
+ const exact=new Map();
  let trigger,menu,input,results,index=[],cursor=-1,options=[],limit=60,draftAny=false;
  function close(focus=false){menu.hidden=true;trigger.setAttribute('aria-expanded','false');if(focus)trigger.focus()}
  function anchor(){
@@ -75,14 +89,19 @@ const TagSearch=(()=>{
   menu.style.left=Math.max(8,Math.min(trigger.offsetLeft,parent.clientWidth-menu.offsetWidth-8))+'px';
   menu.style.top=(trigger.offsetTop+trigger.offsetHeight+5)+'px';
  }
- function sync(){
+ function sync(scope){
   const f=unpack(tagFilter),total=f.yes.length+f.no.length;
   const title=[f.yes.join(f.any?' 或 ':' + '),f.no.length?'排除 '+f.no.join('、'):''].filter(Boolean).join(' · ');
   trigger.querySelector('span').textContent=total>1?'标签 '+total:title||'标签';
   trigger.classList.toggle('active',!!total);
   trigger.title=title||'按标签筛选';trigger.setAttribute('aria-label',trigger.title);
   if(page==='filtered')close();
-  if(!menu.hidden){index=counts(listed(true,page,false,true,true));draw();anchor()}
+  if(!menu.hidden){
+   index=counts(listed(true,page,false,true,true,scope));
+   exact.clear();
+   for(const item of index){const k=canonical(item.name);if(!exact.has(k))exact.set(k,item)}
+   draw();anchor();
+  }
  }
  function apply(f){
   draftAny=f.any;tagFilter=pack(f.yes,f.no,f.any);cursor=-1;render();$('#scroll').scrollTop=0;
@@ -109,14 +128,20 @@ const TagSearch=(()=>{
   $('#tagPicks').innerHTML=chips(f.yes,false)+chips(f.no,true);
   $('#tagAny').setAttribute('aria-pressed',String(f.any));$('#tagAll').setAttribute('aria-pressed',String(!f.any));
   $('#tagClear').disabled=!tagFilter&&!input.value;
-  const matched=index.filter(x=>x.k.includes(search)).sort((a,b)=>Number(b.k.startsWith(search))-Number(a.k.startsWith(search))||Number(b.k===search)-Number(a.k===search));
-  options=matched.slice(0,limit);
+  const matched=[],prefixes=[],others=[];
+  for(const item of index){
+   if(item.k===search)matched.push(item);
+   else if(item.k.startsWith(search))prefixes.push(item);
+   else if(item.k.includes(search))others.push(item);
+  }
+  const total=matched.length+prefixes.length+others.length;
+  options=matched.concat(prefixes,others).slice(0,limit);
   if(cursor>=options.length)cursor=-1;
   const start=results.scrollTop;
   results.innerHTML=options.map(({name,k,n},i)=>{
    const excluded=no.includes(k),included=yes.includes(k);
    return '<div class="tsLine'+(i===cursor?' tsFocus':'')+'" data-row="'+i+'"><button data-pick-tag="'+i+'" aria-pressed="'+included+'" title="'+esc(name)+'"><i>'+(included?'✓':excluded?'−':'#')+'</i><span>'+esc(name)+'</span><small>'+n+'</small></button><button data-exclude-tag="'+i+'" title="排除 '+esc(name)+'" aria-label="排除 '+esc(name)+'" aria-pressed="'+excluded+'">'+icon('minus',15)+'</button></div>';
-  }).join('')+(matched.length>limit?'<button id="tagMore">显示更多 · 还有 '+(matched.length-limit)+' 个标签</button>':'')||
+  }).join('')+(total>limit?'<button id="tagMore">显示更多 · 还有 '+(total-limit)+' 个标签</button>':'')||
    '<p>'+(search?'本地无匹配标签，可直接联网搜索。':'这里还没有标签。可输入关键词联网找参考。')+'</p>';
   results.scrollTop=start;
   $('#tagAdd').disabled=!words(input.value).length;

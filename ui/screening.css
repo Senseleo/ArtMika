@@ -1,0 +1,28 @@
+#toolbar #aiGallery,#actions #aiView,header #aiFocus{
+ display:inline-flex;align-items:center;justify-content:center;gap:6px;width:auto;height:27px;
+ font-size:12px;font-weight:500;letter-spacing:0;white-space:nowrap;padding:0 8px;flex-shrink:0;
+ background:rgba(61,138,191,.12);border:1px solid rgba(94,184,243,.26);color:#d3ecff;border-radius:5px;
+}
+.aiSwitch i{position:relative;width:24px;height:13px;background:#318ada;border-radius:9px;display:block}
+.aiSwitch i:after{content:"";position:absolute;top:2px;left:2px;border-radius:50%;width:9px;height:9px;background:white;transform:translateX(11px);transition:transform .15s}
+.aiSwitch b{font-size:10px;color:#8bceff;font-weight:700;min-width:19px}
+.aiSwitch[aria-checked=false] i{background:#65616b}
+.aiSwitch[aria-checked=false] i:after{transform:none}
+.aiSwitch[aria-checked=false] b{color:#ffbba5}
+body .aiSwitch[aria-checked=false]{border-color:#925845!important;color:#ffd5c6!important;background:#522e265c!important}
+.aiSwitch:hover{filter:brightness(1.22)}
+body:not(.focusMode) #aiFocus,body.vaultMode .aiSwitch{display:none!important}
+#aiConfirm{box-sizing:border-box;width:400px;max-width:92vw;border:1px solid #435063;border-radius:9px;padding:23px 24px;background:#20262e;color:#f2f6fc;box-shadow:0 16px 65px #0008}
+#aiConfirm::backdrop{background:#040912a8;backdrop-filter:blur(4px)}
+#aiConfirm .aiSymbol{display:flex;gap:6px;align-items:center;color:#8cc9fa;font-size:12px}
+#aiConfirm h2{margin:14px 0 12px;font-size:19px;font-weight:600}
+#aiConfirm p{font-size:13px;line-height:1.75;margin:8px 0;color:#c1cbd8}
+#aiConfirm .aiConfirmActions{display:flex;justify-content:flex-end;gap:10px;margin-top:23px}
+#aiConfirm button{background:#39424f;color:#f7faff;font-size:13px;border-radius:5px;padding:8px 15px}
+#aiConfirm button[value=off]{background:#963e30}
+#aiConfirm button:hover{filter:brightness(1.2)}
+@media(max-width:1440px){header #vSwitch button{padding:0 7px}header #query{min-width:85px}header #headline{max-width:80px}}
+@media(max-width:1340px){header #headline,header #total{display:none}header #query input{width:115px}}
+@media(max-width:1100px){#vSwitch button svg,.aiSwitch b{display:none}#toolbar #aiGallery,#actions #aiView{gap:4px;padding:0 4px}}
+@media(max-width:920px){#toolbar #layout #size{width:65px}header #query input{width:85px}}
+@media(prefers-reduced-motion:reduce){.aiSwitch i:after{transition:none}}

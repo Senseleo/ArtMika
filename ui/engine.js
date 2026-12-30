@@ -35,7 +35,7 @@ async function upgradePicture(r){
   signal.throwIfAborted();
   if(media.status||media.fileRisk||Quality.unfinished({...candidate,...media})){note='大图未通过筛选，保留现有版本';return}
   if(media.width*media.height<r.width*r.height||media.width*media.height===r.width*r.height&&!(media.blob&&media.imageTier==='原图链接'&&r.imageTier!=='原图链接'))return;
-  const updated={...r,...media,image:candidate.image,thumb:candidate.thumb,variants:candidate.variants};
+  const updated={...r,...media,aiWarning:r.aiWarning||media.aiWarning,image:candidate.image,thumb:candidate.thumb,variants:candidate.variants};
   if(Dismiss.skipped(updated)||AccountKey.blocked(updated,prefs.muted)||!rows.includes(r))return;
   controller=null;
   delete updated.cacheFile;
@@ -72,23 +72,33 @@ async function look(bitmap,model,signal){
  }
  const next=visionLine.then(task);visionLine=next.catch(()=>{});return next;
 }
+function aiFilterOn(){return typeof Screening==='undefined'||Screening.on}
 function judge(item){
+ const initial=classifyPost(item,true);
+ if(aiFilterOn()||!['risk','unknown'].includes(initial[0]))return initial;
+ // Keep all non-AI rules, even for a post with multiple reasons to be rejected.
+ const relaxed=classifyPost(item,false);
+ return relaxed[0]==='ok'?['ok','筛选已解除 · '+initial[1],'unfiltered']:relaxed;
+}
+function classifyPost(item,strict){
  const workText=[item.title,item.text,...(Array.isArray(item.hashtags)?item.hashtags:[])].join('\n');
  const text=[workText,item.author].join('\n');
  const s=Signals.check(text),loose=Scope.relaxed(item);
  const extra=Scope.subject(item),origin=Priority.evidence(item),known=Priority.known(item);
  if(s.unsafe)return ['skip','已跳过敏感内容'];
- if(item.site==='pixiv'&&item.pixivAI===true)return ['risk','pixiv 明确标注 AI 生成'];
- if(item.fileRisk)return ['risk',item.fileRisk];
- if(loose?Signals.check(workText).declared:s.risk)return ['risk',loose?'作品明确标记为 AI 生成':s.risk];
+ if(strict&&item.site==='pixiv'&&item.pixivAI===true)return ['risk','pixiv 明确标注 AI 生成'];
+ if(strict&&item.fileRisk)return ['risk',item.fileRisk];
+ if(strict&&(loose?Signals.check(workText).declared:s.risk))return ['risk',loose?'作品明确标记为 AI 生成':s.risk];
  const incomplete=Quality.unfinished(item);
  if(incomplete)return ['draft',incomplete];
- if(s.repost&&!known&&!(item.site==='pinterest'&&origin))return ['unknown','有转载或来源不清的标记'];
- if(!loose&&!origin&&(!item.author||!item.profile))return ['unknown','缺少可追溯的画师署名'];
+ if(strict&&s.repost&&!(item.site==='pinterest'&&origin))return ['unknown','有转载或来源不清的标记'];
+ if(strict&&!origin&&(!item.author||!AccountKey.of(item)))return ['unknown','缺少可追溯的画师署名'];
  if(Subject.photo(item))return ['other','可能是实拍、商品或交易信息'];
- if(/(?:自拍|摄影作品|實拍|实拍|实物图|ゲーム画面|screenshot|photography|cosplay|自撮り|自拍照|商品链接|抽奖|抽獎|お知らせ|通販開始|配信開始|配信告知|going live|live now|shop update|giveaway|#sponsored)/i.test(text))return ['other','可能是照片、广告或活动帖'];
+ if(/(?:摄影作品|實拍|实拍|实物图|ゲーム画面|screenshot|photography|cosplay|商品链接|抽奖|抽獎|お知らせ|通販開始|配信開始|配信告知|going live|live now|shop update|giveaway|#sponsored)/i.test(workText))return ['other','可能是照片、广告或活动帖'];
+ if(!strict)return ['ok','筛选已解除','unfiltered'];
  if(known)return ['ok','优先画师 · '+SITES[item.site].name+' 账号匹配，未见明确 AI 生成标记','known'];
  if(origin)return ['ok',origin+' · 未发现 AI 生成线索','origin'];
+ if(Scope.nativeAuthor(item))return ['ok',SITES[item.site].name+' · 已定位站内作者主页，未见 AI 生成标记','origin'];
  if(item.trusted)return ['ok','已确认的画师主页 · 本人发布'];
  if(s.hand)return ['ok','原帖含手绘或未使用 AI 的说明'];
  if(s.process)return ['ok','原帖提及草稿、线稿或绘制过程'];
@@ -111,10 +121,10 @@ async function readImage(item,signal){
  if(!/^image\/(jpg|jpeg|png|webp|avif|gif|bmp)$/i.test(mime))throw Error('未读到支持的图片');
  const blob=new Blob(arr,{type:mime}),bytes=new Uint8Array(await blob.arrayBuffer());
  const flag=Signals.metadata(bytes);
- if(flag)return {fileRisk:flag};
+ if(flag&&aiFilterOn())return {fileRisk:flag};
  const digest=await crypto.subtle.digest('SHA-256',bytes);
  const fingerprint=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
- return {blob,fingerprint};
+ return flag?{blob,fingerprint,aiWarning:flag}:{blob,fingerprint};
 }
 function colorsOf(bitmap){
  const c=document.createElement('canvas');c.width=c.height=48;
@@ -152,6 +162,7 @@ function sharedRead(cache,key,read,limit=24){
  return result;
 }
 function canRecheckRisk(r){
+ if(!aiFilterOn())return true;
  return Scope.relaxed(r)&&!r.fileRisk&&!r.pixivAI&&['含 AI 相关字样，需复核','含生成式创作或疑似 AI 标记','提及生成工具或模型'].includes(r.reason)&&judge(r)[0]==='ok';
 }
 function imageTier(url,width,height){
@@ -177,7 +188,7 @@ async function bestImage(item,old,model,signal,memo,force=false){
  const pixels=cached?(old.width||0)*(old.height||0):0;
  const usable=cached&&(!model||old.vision===model);
  const prior=()=>({blob:old.blob,cacheFile:old.cacheFile,width:old.width,height:old.height,fingerprint:old.fingerprint,
-   vision:old.vision,visualTags:old.visualTags,finishState:old.finishState,colorTags:old.colorTags,visualStyle:old.visualStyle,
+   vision:old.vision,visualTags:old.visualTags,finishState:old.finishState,colorTags:old.colorTags,visualStyle:old.visualStyle,photoScreen:old.photoScreen,aiWarning:old.aiWarning,
    imageTier:old.imageTier||imageTier(priorURL,old.width,old.height),resolvedImage:priorURL});
  const short=!!(cached&&Math.max(old.width,old.height)<=480);
  if(usable&&!force&&list[0]===priorURL&&!short)return prior();
@@ -194,11 +205,18 @@ async function bestImage(item,old,model,signal,memo,force=false){
     try{
      const width=bitmap.width,height=bitmap.height;
      if(Math.min(width,height)<80||Math.max(width,height)<180)throw Error('图片尺寸过小');
-     const metrics={width,height,colorTags:colorsOf(bitmap)};
+     // A relaxed artist/style match must not exempt daily snapshots.
+     const photoScreen=typeof Semantic!=='undefined'&&Semantic.on?await Semantic.screenPhoto(media,bitmap):0;
+     signal.throwIfAborted();
+     if(photoScreen<0)return {status:'other',photoScreen,reason:'疑似真人自拍或生活随拍',fingerprint:media.fingerprint};
+     const metrics={width,height,colorTags:colorsOf(bitmap),photoScreen};
      if(model){
       let flag;
       try{flag=await look(bitmap,model,signal)}catch(e){signal.throwIfAborted();return {status:'failed',reason:'视觉复筛未完成，已隐藏'}}
-      if(typeof flag==='string'&&flag)return {status:'vision',reason:flag,vision:model};
+      if(typeof flag==='string'&&flag){
+       if(aiFilterOn()||/^可能不是绘画/.test(flag))return {status:'vision',reason:flag,vision:model};
+       metrics.aiWarning=flag;
+      }
       metrics.vision=model;metrics.visualTags=flag?.tags||'';metrics.visualStyle=flag?.style||'unknown';
       metrics.finishState=flag?.finishState||'unknown';
      }
@@ -226,11 +244,29 @@ async function inspect(item,old,model,signal,memo,force=false){
  const [status,reason,admission]=judge(item);
  const record={...item,status,reason,admission:admission||'',added:old?.added||Date.now(),date:old?.date||item.date,source:item.source};
  if(status!=='ok')return record;
+ if(admission==='unfiltered')record.aiWarning=reason.replace(/^筛选已解除 · /,'');
+ if(same&&old?.status==='risk'&&!aiFilterOn())record.aiWarning=old.reason;
+ if(!force&&old?.photoScreen===-1&&old.status==='other'&&same)
+  return {...record,status:'other',photoScreen:-1,reason:old.reason,fingerprint:old.fingerprint};
  if(!model&&Scope.styleBlock(item)&&!cached)return {...record,status:'style',reason:Scope.styleBlock(item)};
  try{
   const media=await bestImage(item,old,model,signal,memo,force);
   if(media.fileRisk)return {...record,status:'risk',reason:media.fileRisk,fileRisk:media.fileRisk};
   const result={...record,...media};
+  const warning=record.aiWarning||media.aiWarning;
+  if(warning){
+   result.aiWarning=warning;result.reason='筛选已解除 · '+warning;
+   if(aiFilterOn())return {...record,status:'risk',reason:warning,fileRisk:warning};
+  }
+  if(result.status==='ok'&&!result.photoScreen&&result.cacheFile&&typeof Semantic!=='undefined'&&Semantic.on){
+   result.photoScreen=await Semantic.screenPhoto(result);signal.throwIfAborted();
+  }
+  if(result.photoScreen===-1){
+   // Keep a previously saved copy accessible in the user's own collections.
+   if(old?.status==='ok'&&old.fingerprint===result.fingerprint&&(prefs.stars.includes(old.id)||prefs.boards?.some(b=>b.ids.includes(old.id))))
+    return {...old,photoScreen:-1};
+   return {...record,status:'other',photoScreen:-1,reason:'疑似真人自拍或生活随拍',fingerprint:result.fingerprint};
+  }
   if(result.status==='ok'&&Quality.unfinished(result))return {...record,status:'draft',finishState:'draft',reason:Quality.unfinished(result)};
   return result;
  }catch(e){signal.throwIfAborted();return {...record,status:'failed',reason:/^(图片返回|图片尺寸|未读到|图片超过)/.test(e.message)?e.message:'无法读取图片，可能有外链限制'}}

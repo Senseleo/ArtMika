@@ -10,7 +10,7 @@ const Subject=(()=>{
 
  // Real subjects painted in oil, realistic rendering and art in Western comic styles
  // are not sufficient evidence of a photograph. Require specific non-art signals.
- const camera=/真人(?:实拍|實拍|照片|写真|寫真|摄影|攝影)|自拍照|实拍|實拍|实物图|實物圖|摄影作品|攝影作品|(?:人像|写真|寫真|风光|風光|手办|手辦|模型|棚拍|街头|街頭)(?:摄影|攝影)|照片分享|游戏截图|遊戲截圖|游戏画面截取|実写(?:版|撮影|写真)?|写真撮影|撮影会|自撮り|コスプレ|フィギュア撮影|ゲーム画面|실사(?:사진|촬영)|실물사진|직찍|셀카|코스프레|피규어촬영|(?:^|[^a-z])(?:cosplay(?:er|ing|photo|shoot|photography|s)?|photo(?:graphy|shoot| session)|real (?:photos?|pictures?)|live[ -]?action (?:still|photo)|screenshots?|unboxing)(?![a-z])/;
+ const camera=/真人(?:实拍|實拍|照片|写真|寫真|摄影|攝影)|实拍|實拍|实物图|實物圖|摄影作品|攝影作品|(?:人像|写真|寫真|风光|風光|手办|手辦|模型|棚拍|街头|街頭)(?:摄影|攝影)|照片分享|游戏截图|遊戲截圖|游戏画面截取|実写(?:版|撮影|写真)?|写真撮影|撮影会|コスプレ|フィギュア撮影|ゲーム画面|실사(?:사진|촬영)|실물사진|직찍|코스프레|피규어촬영|(?:^|[^a-z])(?:cosplay(?:er|ing|photo|shoot|photography|s)?|photo(?:graphy|shoot| session)|real (?:photos?|pictures?)|live[ -]?action (?:still|photo)|screenshots?|unboxing)(?![a-z])/;
  const product=/开箱|開箱|拆卡包|开卡包|開卡包|拆盒|实物展示|實物展示|卡牌交易|单卡交易|單卡交易|(?:单卡|單卡|卡牌|卡片|卡组|卡組|手办|手辦|模型|周边|周邊)(?:出售|转让|轉讓|出清|收购|收購|现货|現貨|预售|預售|价格|價格|行情|估价|估價|测评|評測|开包)|(?:出售|转让|轉讓|求购|回收|收购|收購|高价收|高價收)(?:[^\n]{0,12})(?:卡片|单卡|單卡|卡牌|卡组|卡組|手办|手辦)|パック開封|開封動画|開封結果|カード(?:買取|販売|相場)|シングルカード(?:買取|販売)|언박싱|카드(?:개봉|거래|판매)|\b(?:pack openings?|booster box|opening (?:a |some )?(?:booster )?packs?|(?:trading |single |graded )?cards? (?:for sale|prices?|auctions?)|(?:buy|sell|selling) (?:\w+ ){0,3}(?:cards?|figures?)|psa[ -]?(?:9|10))\b/;
  const unrelated=/恐[龙龍]化石|[龙龍]井茶|考古发现|化石标本|化石標本|恐竜の化石|공룡화석|\bdinosaur fossils?\b/;
  const mecha=/机甲|機甲|机战|機戰|机设|機設|机娘|機娘|机动战士|機動戦士|高达(?:系列|模型|同人|插画|设定)|高達(?:系列|模型|同人|插畫|設定)|敢达|鋼彈|钢弹|装甲核心|裝甲核心|メカデザイン|メカニックデザイン|ロボットデザイン|ガンダム|マジンガー|アーマード[・ ]?コア|건담|메카닉디자인|메카디자인|\b(?:mecha(?:nical[ -]?design)?|mechs?|mecha(?:art|design)|gundam\w*|armored[ -]?core|robot[ -]?(?:art|concept|design))\b/;
@@ -51,13 +51,17 @@ const Subject=(()=>{
   return categories;
  }
 
+ // A drawn character posing for a selfie is still a drawing. Only use
+ // explicit snapshot language here. Vague daily captions need the image.
+ const snapshots=/自拍|对镜拍|對鏡拍|生活照|日常随拍|日常隨拍|随手拍照|隨手拍照|手机随拍|手機隨拍|自撮り|自撮写真|日常写真|セルフィー|셀카|일상사진|\b(?:selfies?|photo dump|daily snapshots?|outfit photos?|gym check[ -]?in)\b/;
+ const drawn=/画了|畫了|手[绘繪]|[绘繪][画畫制]|插[画畫图圖]|[线線]稿|速写|速寫|原[画畫]|设定图|設計圖|角色设计|人体结构|素描|漫画|漫畫|描[いきく]|イラスト|絵を|일러스트|그렸|\b(?:illustrations?|drawings?|paintings?|painted|drew|drawn|sketch(?:es)?|concept art|fan ?art|figure study|character design)\b/;
  function assess(item){
   if(!item||typeof item!=='object')return {photo:false,label:''};
   const parts=[item.title,item.text,item.description,item.caption,item.hashtags,item.tags,item.visualTags,item.visualStyle];
   const prior=cache.get(item);
   if(prior&&parts.every((s,i)=>s===prior.parts[i]))return prior.result;
   const text=normalize(parts.slice(0,-1).map(flat).join('\n'));
-  const isPhoto=camera.test(text)||product.test(text);
+  const isPhoto=product.test(text)||camera.test(text)||(snapshots.test(text)&&!drawn.test(text));
   let label='',categories=[];
   if(!isPhoto){
    const card=cards.test(text),robot=mecha.test(text)||/(?:^|[^\p{L}])高[达達](?![\p{L}\p{N}])/u.test(text);

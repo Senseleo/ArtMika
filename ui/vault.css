@@ -33,3 +33,14 @@ body.focusMode #side,body.focusMode #inspect,.focusMode #toolbar,.focusMode #lef
 @media(max-width:1290px){header{gap:7px;padding:0 10px}#query input{width:120px}header h1{max-width:95px}#vSwitch button,#simpleMode{padding:0 7px}#query kbd{display:none}}
 @media(max-width:1150px){#headline,#total{display:none}#caption{gap:6px}}
 @media(max-width:690px){#query input{width:50px}#caption #original,#caption #mute span{display:none}#caption .vControl{padding:0 6px}}
+
+#vaultSide .importBar{padding-bottom:6px}
+#vaultSide [data-import],#vaultSide [data-folder]{flex:1;padding:7px 2px;white-space:nowrap}
+#vaultSide [data-import]{background:#346cc9;color:white}
+#vaultSide .importBar button:hover{filter:brightness(1.2)}
+.importTip{padding:0 10px 8px;color:#9fa9b8;font-size:11px;line-height:1.65}
+#importDrop:not([hidden]){display:flex;position:fixed;inset:12px;z-index:150;pointer-events:none;background:#111a28ed;border:2px dashed #75bafa;align-items:center;justify-content:center;flex-direction:column;gap:12px;color:#c3d3ec}
+#importDrop strong{color:#fff;font-size:22px}
+#importStatus:not([hidden]){position:fixed;bottom:32px;left:50%;transform:translateX(-50%);z-index:151;display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px 20px;background:#222c39;border:1px solid #415878;box-shadow:0 6px 22px #0a101f70;padding:14px 18px;min-width:360px;border-radius:6px;color:#e2eeff}
+#importStatus button{grid-column:2;grid-row:1/3;padding:6px 12px;background:#374456;border-radius:4px}
+#importStatus progress{width:100%;height:6px;accent-color:#76b8fc}

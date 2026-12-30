@@ -103,6 +103,7 @@ panel.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;
   const [action,i]=b.dataset.act.split(':');
   if(action==='checkLogins')return Sessions.checkAll();
+  if(action==='checkOne')return Sessions.checkOne(i);
   if(action==='login')return openLogin(i,b);
   if(action==='artists')return openPanel('artists');
   if(action==='sample'){

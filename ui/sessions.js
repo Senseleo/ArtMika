@@ -9,7 +9,7 @@ const Sessions=(()=>{
   restricted:['访问受限','去查看','网站限制访问，登录状态待确认'],
   limited:['请求频繁','打开','网站暂时限流，稍后再试'],
   network:['连接失败','打开','未能连接到平台，请稍后重试'],
-  unknown:['待确认','去查看','页面未提供明确的登录信息'],
+  unknown:['未识别','去查看','页面未显示明确的个人菜单或登录入口，可单站复查'],
   open:['登录窗口已开','返回窗口','关闭窗口后自动检查'],
   new:['尚未检查','打开','打开平台登录后自动检查']
  };
@@ -62,9 +62,10 @@ const Sessions=(()=>{
    const hint=record.confirmed&&record.confirmed!==state?' · 上次确认'+states[record.confirmed][0]:'';
    const time=record.at?new Date(record.at).toLocaleString('zh-CN',{hour12:false}):'';
    row.title=reason+hint+(time?' · '+time:'');
-   row.querySelector('.sessionTime').textContent=opened?'关窗后复查':loading?'正在检查':record.at?stamp(record.at)+' 检查':'';
+   row.querySelector('.sessionTime').textContent=opened?'关窗后更新':loading?'正在检查':hint?'上次'+states[record.confirmed][0]:record.at?stamp(record.at)+' 检查':'';
    const btn=row.querySelector('button');
    btn.textContent=action;
+   row.querySelector('.sessionRetry').disabled=opened||loading;
    btn.setAttribute('aria-label',SITES[s].name+' · '+label+' · '+action);
   }
   $('#sessionSummary').textContent=['已登录 '+online,'未登录 '+out,lost?'失效 '+lost:''].filter(Boolean).join('  ·  ');
@@ -76,7 +77,7 @@ const Sessions=(()=>{
   warning.textContent=list.length?list.map(s=>SITES[s].name).join('、')+' 需要重新登录。登录后关窗即可复查。':'';
  }
  function pump(){
-  while(pending.length&&active.size<2){
+  while(pending.length&&active.size<4){
    const site=pending.shift();
    if(windows.has(site)||active.has(site))continue;
    const ticket={controller:new AbortController()};
@@ -105,9 +106,14 @@ const Sessions=(()=>{
   active.get(site)?.controller.abort();
   paint();
  }
- function closed(site){
+ function closed(site,verified){
   if(!permitted(site))return;
   windows.delete(site);
+  if(verified==='in'){
+   active.get(site)?.controller.abort();
+   if(visiblePanel())$('#loginStatus').textContent='已从 '+SITES[site].name+' 窗口确认登录。';
+   commit(site,'in');paint();return;
+  }
   if(visiblePanel())$('#loginStatus').textContent='已关闭 '+SITES[site].name+' 窗口，状态将自动更新。';
   if(active.has(site)){
    active.get(site).controller.abort();
@@ -125,7 +131,7 @@ const Sessions=(()=>{
   if(prefs.autoSessions===false||localMode()||busy)return;
   queue(loginSites.filter(s=>{
    const r=last(s);
-   return r.confirmed==='in'&&(start||Date.now()-r.at>=interval);
+   return r.confirmed==='in'&&Date.now()-r.at>=(start?3*minute:interval);
   }));
  }
  // A blocked artwork page requests an independent check. It never directly expires a login.
@@ -146,7 +152,7 @@ const Sessions=(()=>{
   paint();
   if(!auto)return;
   window.chrome.webview.addEventListener('message',e=>{
-   if(e.data?.kind==='loginClosed')closed(e.data.site);
+   if(e.data?.kind==='loginClosed')closed(e.data.site,e.data.state);
   });
   setTimeout(()=>background(true),2500);
   setInterval(()=>background(),minute);
@@ -159,16 +165,16 @@ const Sessions=(()=>{
    return '<div class="sessionRow" data-session="'+s+'" '+(pub?'data-state="public"':'')+'>'+
     '<i class="mark '+s+'">'+marks[s]+'</i><span class="sessionSite"><b>'+esc(p.name)+'</b><small>'+esc(p.host)+'</small></span>'+
     '<span class="sessionInfo"><span class="sessionLabel">'+(pub?'无需登录':'')+'</span><small class="sessionTime">'+(pub?'公开接口':'')+'</small></span>'+
-    (pub?'<span class="sessionPublic">—</span>':'<button type="button" data-act="login:'+s+'"></button>')+'</div>';
+    (pub?'<span class="sessionPublic">—</span>':'<button type="button" data-act="login:'+s+'"></button><button type="button" class="sessionRetry" aria-label="复查 '+esc(p.name)+'" title="仅复查 '+esc(p.name)+'" data-act="checkOne:'+s+'">'+icon('refresh',14)+'</button>')+'</div>';
   }).join('');
   panel.innerHTML='<div class="sessionHead"><b id="sessionSummary"></b><button id="checkLogins" data-act="checkLogins">'+icon('refresh',15)+'<span>刷新状态</span></button></div>'+
    '<div id="loginWarning" role="alert" hidden></div><div class="sessionRows">'+rows+'</div>'+
-   '<p id="loginStatus" role="status">检查的是绘迷咖内的登录。首次使用请在对应平台登录一次。</p>'+
+   '<p id="loginStatus" role="status">仅检查绘迷咖内的登录。Chrome 登录不会同步，请在这里登录一次。</p>'+
    '<label class="row"><div><b>自动检查已登录的平台</b><p>启动和刷图期间每 30 分钟复查。失效时在绘迷咖内提醒。</p></div><input id="autoSessions" type="checkbox" '+(prefs.autoSessions!==false?'checked':'')+'></label>'+
    '<label class="row"><div><b>米画师使用登录窗口的会话</b><p>关闭后用独立游客窗口刷图，不会退出你的账号。</p></div><input id="mhsSession" type="checkbox" '+(prefs.mhsSession?'checked ':'')+(busy?'disabled':'')+'></label>'+
    '<div class="loginHint">'+icon('shield',18)+'<div><b>登录状态保留在本机</b><p>绘迷咖与日常浏览器分开保存登录。关窗后自动复查。网络、验证或网页变化可能使结果暂时无法确认。</p></div></div>';
   paint();
-  if(auto)queue(loginSites.filter(s=>Date.now()-last(s).at>=minute));
+  if(auto)queue(loginSites.filter(s=>Date.now()-last(s).at>=3*minute));
  }
- return {init,draw,opening,closed,checkAll,gate};
+ return {init,draw,opening,closed,checkAll,checkOne:site=>queue([site],true),gate};
 })();

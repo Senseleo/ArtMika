@@ -7,12 +7,12 @@
 <title>绘迷咖 · 画师作品库</title>
 <link rel="icon" href="brand.png">
 <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="ui.css">
-<link rel="stylesheet" href="refs.css"><link rel="stylesheet" href="scope.css"><link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="compare.css"><link rel="stylesheet" href="tag-search.css"><link rel="stylesheet" href="dismiss.css"><link rel="stylesheet" href="platform-links.css"><link rel="stylesheet" href="priority.css"><link rel="stylesheet" href="vault.css"><link rel="stylesheet" href="top-search.css"><link rel="stylesheet" href="sessions.css"><link rel="stylesheet" href="quick.css"><link rel="stylesheet" href="brand.css"><link rel="stylesheet" href="artmika.css"></head>
+<link rel="stylesheet" href="refs.css"><link rel="stylesheet" href="scope.css"><link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="compare.css"><link rel="stylesheet" href="tag-search.css"><link rel="stylesheet" href="dismiss.css"><link rel="stylesheet" href="platform-links.css"><link rel="stylesheet" href="priority.css"><link rel="stylesheet" href="vault.css"><link rel="stylesheet" href="top-search.css"><link rel="stylesheet" href="sessions.css"><link rel="stylesheet" href="quick.css"><link rel="stylesheet" href="brand.css"><link rel="stylesheet" href="artmika.css"><link rel="stylesheet" href="screening.css"><link rel="stylesheet" href="personal.css"></head>
 <body>
 <div id="meter" hidden><div></div></div>
 <div id="shell">
 <aside id="side">
- <button id="logo" title="绘迷咖 · 回到全部作品"><img src="brand.png" width="30" height="30" alt=""><div><b>绘迷咖</b><span>ARTMIKA</span></div><small>4.0</small></button>
+ <button id="logo" title="绘迷咖 · 回到全部作品"><img src="brand.png" width="30" height="30" alt=""><div><b>绘迷咖</b><span>ARTMIKA</span></div><small>4.1</small></button>
  <section id="vaultSide" hidden></section>
  <div id="sidebarScroll">
   <button class="sideBtn" id="dayPicks"><i data-icon="cal"></i>推荐日历<small>DAILY</small></button>
@@ -30,16 +30,17 @@
 <main>
  <header>
   <button id="leftSide" title="显示或隐藏左栏"><i data-icon="side"></i></button>
-  <div id="vSwitch" role="group" aria-label="模式"><button id="browseMode" aria-pressed="true"><i data-icon="big"></i>刷图</button><button id="starMode" aria-pressed="false"><i data-icon="heart"></i>收藏</button></div>
+  <div id="vSwitch" role="group" aria-label="模式"><button id="browseMode" aria-pressed="true"><i data-icon="big"></i>刷图</button><button id="personalMode" disabled aria-pressed="false" title="根据喜好连续看图"><i data-icon="shuffle"></i>个性化</button><button id="starMode" aria-pressed="false"><i data-icon="heart"></i>收藏</button></div>
   <h1 id="headline">全部作品</h1><span id="total"></span>
   <div class="spacer"></div>
   <div id="query" role="search"><button type="button" id="queryGo" aria-label="全平台搜索" title="全平台搜索 · 回车"><i data-icon="search"></i></button><input type="search" autocomplete="off" spellcheck="false" placeholder="全平台搜索，回车确认" aria-label="全平台搜索" maxlength="160"><kbd>/</kbd></div>
   <button id="refresh" class="primary"><i data-icon="refresh"></i><span>全平台刷新</span></button>
-  <button id="appearance" title="主题和背景" aria-label="主题和背景"><i data-icon="paint"></i></button><button id="simpleMode" title="简洁模式 · Tab" aria-pressed="false">简洁</button><button id="rightSide" title="显示或隐藏检查器"><i data-icon="inspector"></i></button>
+  <button class="aiSwitch" id="aiFocus" role="switch" aria-checked="true"></button><button id="appearance" title="主题和背景" aria-label="主题和背景"><i data-icon="paint"></i></button><button id="simpleMode" title="简洁模式 · Tab" aria-pressed="false">简洁</button><button id="rightSide" title="显示或隐藏检查器"><i data-icon="inspector"></i></button>
  </header>
  <div id="toolbar"><button id="rangeButton" data-panel="range" title="自定义刷新与找参考的范围"><i data-icon="tune"></i><span>范围</span><i data-icon="down"></i></button><div class="barSep"></div>
   <button id="sort" title="切换排序"><i data-icon="sort"></i><span>最新优先</span><i data-icon="down"></i></button>
   <div class="barSep"></div><button id="tags" title="按标签筛选"><i data-icon="tag"></i><span>标签</span><i data-icon="down"></i></button>
+  <button class="aiSwitch" id="aiGallery" role="switch" aria-checked="true"></button>
   <button id="toggleBatch" title="Ctrl + 单击多选收藏" hidden>批量标签</button>
   <div id="batchTools" hidden><span id="pickedNumber"></span><button id="allBatch">全选</button><button id="editTags">编辑标签</button><button id="cancelBatch">取消</button></div>
   <div class="spacer"></div>
@@ -82,9 +83,18 @@
  <div class="sheetBody" id="panel"></div>
  <div class="sheetFoot"><span id="enabled"></span><button id="run" class="primary">刷新所选平台</button></div>
 </dialog>
+<div id="importDrop" hidden><strong>松开即可收藏</strong><span>支持多张图片和文件夹 · 保留原文件 · 自动跳过重复图片</span></div>
+<div id="importStatus" hidden><div aria-live="polite"></div><progress></progress><button>停止</button></div>
+<dialog id="aiConfirm" aria-labelledby="aiConfirmTitle" aria-describedby="aiConfirmText">
+ <form method="dialog"><div class="aiSymbol"><i data-icon="shield"></i>作品筛选</div>
+ <h2 id="aiConfirmTitle">确定要解除 AI 模糊吗？</h2>
+ <p id="aiConfirmText">本次打开期间，刷图、联网搜索和个性化推荐里可能出现 AI 生成、疑似 AI 或无法追溯作者的图片。</p>
+ <p>生活照、未完成作品和已屏蔽的画师仍按原规则过滤。本地收藏不受影响。重启软件后自动恢复开启。</p>
+ <div class="aiConfirmActions"><button value="cancel" autofocus>保持开启</button><button value="off">确认解除</button></div></form>
+</dialog>
 <dialog id="vaultDialog"></dialog>
 <dialog id="view">
- <div id="viewbar"><div id="counter"></div><div id="actions"><button id="grey" title="黑白明度  G" aria-pressed="false"><i data-icon="grey"></i></button><button id="mirror" title="水平翻转  H" aria-pressed="false"><i data-icon="mirror"></i></button><span class="barSep"></span>
+ <div id="viewbar"><div id="counter"></div><div id="actions"><button class="aiSwitch" id="aiView" role="switch" aria-checked="true"></button><button id="grey" title="黑白明度  G" aria-pressed="false"><i data-icon="grey"></i></button><button id="mirror" title="水平翻转  H" aria-pressed="false"><i data-icon="mirror"></i></button><span class="barSep"></span>
   <button id="minus" aria-label="缩小" title="缩小"><i data-icon="minus"></i></button>
   <button id="scale" title="适应窗口">100%</button>
   <button id="plus" aria-label="放大" title="放大"><i data-icon="plus"></i></button>
@@ -98,4 +108,4 @@
 <div id="toast" role="status" hidden></div>
 <script src="bridge.js"></script><script src="artists.js"></script><script src="prints.js"></script><script src="extra-sites.js"></script><script src="subject.js"></script><script src="signals.js"></script><script src="sources.js"></script><script src="resolution.js"></script><script src="quality.js"></script><script src="engine.js"></script><script src="library.js"></script><script src="account-key.js"></script><script src="app.js"></script>
 <script src="taste.js"></script><script src="studio.js"></script><script src="compare.js"></script><script src="panel.js"></script><script src="sessions.js"></script><script src="viewer.js"></script><script src="featured-artists.js"></script><script src="featured-more.js"></script><script src="priority.js"></script><script src="refresh.js"></script>
-<script src="visual.js"></script><script src="keywords.js"></script><script src="discovery.js"></script><script src="scope.js"></script><script src="photo-query.js"></script><script src="search-flow.js"></script><script src="dismiss.js"></script><script src="platform-links.js"></script><script src="ip-tags.js"></script><script src="vault.js"></script><script src="quick.js"></script><script src="tag-search.js"></script><script src="top-search.js"></script><script src="semantic.js"></script><script src="references.js"></script><script src="artmika.js"></script></body></html>
+<script src="visual.js"></script><script src="keywords.js"></script><script src="discovery.js"></script><script src="scope.js"></script><script src="photo-query.js"></script><script src="search-flow.js"></script><script src="dismiss.js"></script><script src="platform-links.js"></script><script src="ip-tags.js"></script><script src="vault.js"></script><script src="quick.js"></script><script src="tag-search.js"></script><script src="top-search.js"></script><script src="semantic.js"></script><script src="references.js"></script><script src="artmika.js"></script><script src="screening.js"></script><script src="supply.js"></script><script src="personal.js"></script></body></html>

@@ -1,6 +1,7 @@
 'use strict';
 const EXT = Desktop.available;
 const SITES = {
+ local:{name:'本地图片',host:'本机',archived:true},
  bsky:{name:'Bluesky',host:'bsky.app',sample:'https://bsky.app/',desc:'画师公开帖'},
  pixiv:{name:'pixiv',host:'pixiv.net',sample:'https://www.pixiv.net/tags/オリジナル/artworks',desc:'插画与画师页',cdn:['pximg.net']},
  x:{name:'X',host:'x.com',sample:'https://x.com/search?q=%23illustration&f=media',desc:'先尝试公开读取，媒体搜索可能要求登录',cdn:['twimg.com']},
@@ -195,7 +196,12 @@ async function fromPage(source,signal) {
    if(source.site==='mihuashi')for(const a of data.artists||[]){
     if(a.profile&&a.id&&artists.size<60&&(!owner||owner===a.profile)){
      const prior=artists.get(a.profile);
-     if(!prior||a.externalProfiles?.length||!prior.name&&!prior.externalProfiles?.length)artists.set(a.profile,a);
+     if(!prior)artists.set(a.profile,a);
+     else if(prior.id===a.id){
+      if(a.name)prior.name=a.name;
+      if(a.externalProfiles?.length)prior.externalProfiles=a.externalProfiles;
+      for(const k of ['mhsVerified','mhsFeatured','mhsResident'])if(a[k]===true)prior[k]=true;
+     }
     }
    }
    const before=pool.size;
@@ -207,11 +213,14 @@ async function fromPage(source,signal) {
     if(it.image&&it.image!==old.image&&it.width*it.height>old.width*old.height){old.image=it.image;old.width=it.width;old.height=it.height}
     // Virtual lists can recycle a card while labels or its byline are still arriving.
     if(it.pixivAI===true)old.pixivAI=true;
+    if(mhs&&it.profile&&old.profile===it.profile&&it.artistId&&it.artistId===old.artistId)
+     for(const k of ['mhsVerified','mhsFeatured','mhsResident'])if(it[k]===true)old[k]=true;
     if(it.text && !(old.text||'').includes(it.text))old.text=[old.text,it.text].filter(Boolean).join('\n');
     if(Array.isArray(it.hashtags)&&it.hashtags.length)old.hashtags=[...new Set([...(old.hashtags||[]),...it.hashtags])].slice(0,40);
     if(!old.ambiguous && it.profile){
      if(old.profile&&old.profile!==it.profile){
       old.ambiguous=true;old.profile='';old.author='';
+      if(mhs){delete old.artistId;delete old.mhsVerified;delete old.mhsFeatured;delete old.mhsResident}
      }else{old.profile=it.profile;old.author||=it.author}
     }
     if(it.title&&!old.title)old.title=it.title;

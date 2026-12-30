@@ -71,6 +71,69 @@ const Semantic=(()=>{
   if(!pending.has(id))pending.set(id,load(r,img).finally(()=>pending.delete(id)));
   return pending.get(id);
  }
+ // Compare real snapshots with artwork of the same subjects, using the
+ // bundled model and the same per-image features as reference search.
+ // A negative result is a feed filter only. Disk imports are never screened.
+ const photoPrompts=[
+  'a mirror selfie of a real person holding a phone',
+  'a candid photograph of a real person in everyday life, a casual phone snapshot',
+  'a photo of everyday life, a meal, a pet or a travel snapshot',
+  'a photograph',
+  'a digital painting, anime illustration, concept art or character design',
+  'a hand drawn sketch, painting, drawing or illustration',
+  'an anatomy study or a character pose sheet',
+  'a painting',
+  'an illustration of a person taking a mirror selfie'
+ ];
+ let photoVectors,photoRetry=0,photoNotice=false;
+ function screenScores([mirror,person,life,photo,design,drawing,study,painting,drawnSelfie]){
+  const art=Math.max(design,drawing,study,painting);
+  const selfie=mirror>=.255&&mirror-art>=.012&&mirror-drawnSelfie>=.010;
+  const snapshot=Math.max(person,life);
+  const casual=snapshot>=.259&&snapshot-art>=.018&&photo>=.218&&snapshot-drawnSelfie>=.010;
+  // A plain portrait can score below a phone selfie. Require both portrait and
+  // general photography evidence to beat the best illustration alternative.
+  const portrait=person>=.222&&photo>=.210&&person-art>=.017&&photo-art>=.005&&person-drawnSelfie>=.018;
+  return selfie||casual||portrait?-1:1;
+ }
+ async function screenPhoto(r,img){
+  if(!enabled||r.disk||r.site==='local'||r.site==='prints'||!r.fingerprint||Date.now()<photoRetry)return 0;
+  if(!photoVectors)photoVectors=Promise.all(photoPrompts.map(embed));
+  try{
+   const [texts,v]=await Promise.all([photoVectors,feature(r,img)]);
+   if(v?.length!==512)return 0;
+   return screenScores(texts.map(vec=>dot(vec,v)));
+  }catch{
+   // A damaged cached picture must not prevent checking the rest.
+   if(!img)return 0;
+   photoVectors=null;photoRetry=Date.now()+60000;
+   if(!photoNotice){photoNotice=true;toast('本机识图暂不可用，自拍与生活照仅按文字过滤。请检查 Vision 文件夹。',5200)}
+   return 0;
+  }
+ }
+ async function reviewPhotos(){
+  // Revisit 4.0's previous admissions only while the gallery is idle.
+  // Never load a URL supplied by a post here. The regular catalog save
+  // carries the new flags, so this pass cannot overwrite a newer refresh.
+  const waiting=rows.filter(r=>!r.disk&&r.status==='ok'&&!r.photoScreen&&/^[0-9a-f]{64}\.(?:jpe?g|png|bmp|avif|gif|webp)$/.test(r.cacheFile));
+  let changed=false,last=0;
+  const paused=()=>busy||document.hidden||page!=='gallery'||Refs.active||TopSearch.active||$('dialog[open]');
+  const step=async()=>{
+   if(!enabled)return;
+   if(paused()){setTimeout(step,1200);return}
+   if(changed&&(!waiting.length||performance.now()-last>1000)){
+    render();changed=false;last=performance.now();
+   }
+   if(!waiting.length)return;
+   const r=waiting.shift();
+   if(rows.includes(r)&&!r.photoScreen){
+    const result=Subject.photo(r)?-1:await screenPhoto(r);
+    if(result&&rows.includes(r)){r.photoScreen=result;if(result<0)changed=true}
+   }
+   if(waiting.length||changed)setTimeout(step,60);
+  };
+  if(waiting.length)setTimeout(step,1000);
+ }
  async function match(list,raw,live,progress){
   const q=prompt(raw),hits=new Map();
   if(!enabled||!q||!list.length)return hits;
@@ -118,7 +181,8 @@ const Semantic=(()=>{
  function hit(r){return page==='stars'&&query.value.trim()===term&&localHits.has(r.id)}
  function init(on){
   enabled=on;
+  if(on)reviewPhotos();
   notice=document.createElement('span');notice.id='clipStatus';notice.hidden=true;$('#period').after(notice);
  }
- return {init,clear,local,hit,match,prompt,embed,picture,feature,dot,get on(){return enabled}};
+ return {init,clear,local,hit,match,prompt,embed,picture,feature,dot,screenPhoto,get on(){return enabled}};
 })();

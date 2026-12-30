@@ -34,6 +34,15 @@ const Scope=(()=>{
   return true;
  }
  function relaxed(r){return Priority.known(r)||r.site==='pixiv'&&cfg().pixivOpen===true}
+ // A site's own byline is sufficient for style and hand-drawing evidence.
+ // This never promotes a same-name cross-site match or weakens AI screening.
+ function nativeAuthor(r){
+  if(!['pixiv','xiaohongshu','mihuashi'].includes(r.site)||!r.profile)return false;
+  const id=AccountKey.of(r);
+  if(!id||AccountKey.blocked(r,prefs.muted))return false;
+  if(r.site==='mihuashi')return !!r.artistId&&id.endsWith('/'+r.artistId);
+  return true;
+ }
  function subject(r){
   if(cfg().keepSubjects===false||r.site==='prints')return '';
   const label=Subject.label(r);
@@ -57,14 +66,14 @@ const Scope=(()=>{
   return 'unknown';
  }
  function styleBlock(item){
-  if(cfg().styles.includes('any')||relaxed(item)||subject(item))return '';
+  if(cfg().styles.includes('any')||relaxed(item)||nativeAuthor(item)||subject(item))return '';
   const k=styleOf(item);
   if(k==='unknown'&&Priority.evidence(item)&&cfg().styles.length===2)return '';
   if(k==='unknown')return '缺少日韩二次元画风线索';
   if(k==='anime'&&cfg().styles.length===2||cfg().styles.includes(k))return '';
   return k==='anime'?'二次元作品，未分清日系或韩系':'画风不在所选范围内';
  }
- function styleLabel(item){const design=Subject.categories(item);if(design.length)return design.filter(s=>['游戏原画','原画设计','动作设计'].includes(s)&&!(s==='原画设计'&&design.includes('游戏原画'))).join(' · ')||design[0];const extra=subject(item);if(extra)return extra;if(relaxed(item))return Priority.known(item)?'优先画师 · 不限画风':'pixiv · 不限画风';const tag=styleOf(item);return language[tag]||({anime:'二次元 · 未细分',other:'其他画风',unknown:'画风未确认'})[tag]}
+ function styleLabel(item){const design=Subject.categories(item);if(design.length)return design.filter(s=>['游戏原画','原画设计','动作设计'].includes(s)&&!(s==='原画设计'&&design.includes('游戏原画'))).join(' · ')||design[0];const extra=subject(item);if(extra)return extra;if(relaxed(item))return Priority.known(item)?'优先画师 · 不限画风':'pixiv · 不限画风';if(nativeAuthor(item))return SITES[item.site].name+' · 站内作者';const tag=styleOf(item);return language[tag]||({anime:'二次元 · 未细分',other:'其他画风',unknown:'画风未确认'})[tag]}
  function activeSubscriptions(){
   return subscriptions().filter(s=>cfg().sites.includes(s.site));
  }
@@ -92,15 +101,15 @@ const Scope=(()=>{
   const style=offset===0&&n%2===0?deck.style:1-deck.style;
   return {...deck,offset,style};
  }
- function plan(kind,phrase=''){
-  const webSearch=kind==='search';
+ function plan(kind,phrase='',supplySites=[]){
+  const webSearch=kind==='search',supply=kind==='personal';
   const {sites,styles:looks,topics,enabledCustom,extra}=cfg(),tasks=[];
-  const chosen=webSearch?Discovery.sites:sites;
+  const chosen=webSearch?Discovery.sites:supply?supplySites.filter(k=>sites.includes(k)&&Discovery.sites.includes(k)):sites;
   if(webSearch)kind='ref';
   if(kind==='subscriptions')return activeSubscriptions();
   const allTopics=[...new Set([...topics.filter(i=>Discovery.topics[i]),...(enabledCustom||[])])];
   if(!allTopics.length&&kind!=='ref')throw Error('请先选择一个题材');
-  const personal=kind==='daily'&&typeof Taste!=='undefined';
+  const personal=(kind==='daily'||supply)&&typeof Taste!=='undefined';
   const deck=kind==='ref'||personal?null:rotation(chosen,allTopics);
   const dailyPicks={},bags=new Map();
   // Rotate the character slots across sites so each platform can still surface other subjects.
@@ -133,9 +142,11 @@ const Scope=(()=>{
    if(!source)continue;
    tasks.push({...source,styleRequest:style,topic:kind==='ref'?phrase:prompt||Discovery.topics[topic].zh});
   }
-  if(deck)prefs.topicRotation=advance(deck,chosen.length);
-  if(personal)prefs.dailyPicks=dailyPicks;
-  if(split)prefs.peopleOffset=(offset+1)%Math.max(chosen.length,1);
+  if(!supply){
+   if(deck)prefs.topicRotation=advance(deck,chosen.length);
+   if(personal)prefs.dailyPicks=dailyPicks;
+   if(split)prefs.peopleOffset=(offset+1)%Math.max(chosen.length,1);
+  }
   if(kind==='daily'&&extra)tasks.push(...activeSubscriptions());
   return [...new Map(tasks.map(x=>[x.id,x])).values()];
  }
@@ -150,7 +161,7 @@ const Scope=(()=>{
    '<label class="row"><div><b>过滤低完成度作品</b><p>根据可用线索跳过草稿、未完成稿等作品。完成度判断可能有误，可在这里关闭。</p></div><input id="finishedOnly" type="checkbox" '+(c.finishedOnly!==false?'checked':'')+'></label>'+
    '<h3>画风</h3>'+list('styles',Object.entries(language))+
    '<label class="row"><div><b>保留 IP、怪物、游戏原画与动作设计</b><p>明确的题材可以跨画风入选。日韩同时选中时也保留未细分的原画设计和二次元创作。</p></div><input id="keepSubjects" type="checkbox" '+(c.keepSubjects!==false?'checked':'')+'></label>'+
-   '<label class="row"><div><b>放宽全部 pixiv 作品</b><p>默认仅放宽优先名单中的画师。开启后，其他 pixiv 画师也可免除画风与手绘声明要求。仍过滤明确的 AI 生成标记。</p></div><input id="pixivOpen" type="checkbox" '+(c.pixivOpen===true?'checked':'')+'></label>'+
+   '<label class="row"><div><b>进一步放宽 pixiv 筛选</b><p>小红书、pixiv、米画师有站内作者主页的作品默认放宽画风与手绘声明要求。开启后，pixiv 仅对明确的 AI 标记和文件风险进行 AI 拦截。</p></div><input id="pixivOpen" type="checkbox" '+(c.pixivOpen===true?'checked':'')+'></label>'+
    '<div class="rangeTitle"><h3>刷新题材</h3><button class="link" data-range="topics">全部题材</button></div>'+
    '<div class="rangeSolo"><label for="onlyTopic">只刷一个题材</label><select id="onlyTopic"><option value="-1">切换到单个题材…</option>'+[...Discovery.topics.map(t=>t.zh),...c.custom].map((x,i)=>'<option value="'+i+'">'+esc(x)+'</option>').join('')+'</select></div>'+
    list('topics',Discovery.topics.map((t,i)=>[i,t.zh]))+
@@ -203,5 +214,5 @@ const Scope=(()=>{
   if(c.custom.length>=24)return toast('已添加 24 个题材，请先移除一项');
   c.custom.push(v);c.enabledCustom.push(v);update();
  });
- return {upgrade,relaxed,subject,plan,grant,draw,styleBlock,styleLabel,caption,sites,styles,activeSubscriptions};
+ return {upgrade,relaxed,nativeAuthor,subject,plan,grant,draw,styleBlock,styleLabel,caption,sites,styles,activeSubscriptions};
 })();

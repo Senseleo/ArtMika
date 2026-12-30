@@ -1,5 +1,64 @@
 'use strict';
 let latestRun=null;
+// A preview never enters rows, favorites or the persistent cache. Only show
+// screened bytes already in memory or on disk, never a remote artwork URL.
+function roundPreview(kind,signal){
+ if(kind==='review'||kind==='ref'&&!$('#refTray').hidden)return null;
+ const queryPlan=kind==='search'?Keywords.prepare(query.value):kind==='ref'?Keywords.prepare($('#prompt').value):null;
+ const strip=document.createElement('section'),items=new Map();
+ strip.style.cssText='flex:1 0 100%;min-width:0;display:flex;align-items:stretch;gap:6px;overflow:hidden;margin-top:5px';
+ strip.setAttribute('aria-label','已通过筛选的作品预览');
+ strip.hidden=true;
+ function visible(){
+  if(page!=='gallery'||signal.aborted)return false;
+  if(kind==='search')return TopSearch.active;
+  if(kind==='ref')return Refs.active&&Refs.online&&Refs.filtering;
+  return !TopSearch.active&&!Refs.active;
+ }
+ function matches(row){
+  if(!queryPlan)return true;
+  const extra=[Vault.tags(row).join(' '),row.visualTags,row.colorTags];
+  if(kind==='ref')extra.push(prefs.tags[row.id]?.join(' '),prefs.notes[row.id]);
+  const result=Keywords.score(queryPlan,{...row,extra:extra.join(' ')});
+  if(result.excluded)return false;
+  if(kind==='search')return true;
+  const mode=$('#refMatch').value;
+  return mode==='all'?result.all:mode==='any'?!!result.hits.length:result.related;
+ }
+ function mount(container){
+  if(!visible()){strip.hidden=true;return}
+  for(const [key,{row}] of items)if(hidden(row)||!matches(row))drop(key);
+  strip.hidden=!items.size;
+  if(strip.parentNode!==container)container.append(strip);
+ }
+ function drop(key){
+  const entry=items.get(key);if(!entry)return;
+  entry.img.remove();
+  if(entry.url)URL.revokeObjectURL(entry.url);
+  items.delete(key);strip.hidden=!items.size;
+ }
+ function add(row){
+  if(items.size>=6||!visible()||!row.fingerprint||items.has(row.fingerprint))return;
+  if(!row.blob&&(!/^[a-f0-9]{64}\.(?:png|jpeg|jpg|bmp|webp|gif|avif)$/.test(row.cacheFile)||row.cacheFile.slice(0,64)!==row.fingerprint))return;
+  if(!matches(row))return;
+  const img=new Image();
+  img.style.cssText='width:16%;min-width:0;max-width:168px;height:clamp(78px,14vh,148px);object-fit:contain;border-radius:5px;background:var(--panel)';
+  img.alt=titleOf(row);img.title='本轮预览 · '+SITES[row.site].name+' · '+img.alt;
+  img.decoding='async';img.draggable=false;
+  const url=row.blob?URL.createObjectURL(row.blob):'';
+  items.set(row.fingerprint,{row,img,url});
+  img.onerror=()=>{if(items.get(row.fingerprint)?.img===img)drop(row.fingerprint)};
+  img.src=url||'https://shihui.localhost/images/'+row.cacheFile;
+  strip.append(img);strip.hidden=false;
+ }
+ function close(){
+  signal.removeEventListener('abort',close);
+  strip.remove();
+  for(const key of items.keys())drop(key);
+ }
+ signal.addEventListener('abort',close,{once:true});
+ return {add,mount,close};
+}
 function statsPanel(){
  if(!EXT)return '<div class="box"><b>请双击 ArtMika.exe</b></div>';
  if(!prefs.last)return '<div class="box"><b>还没有平台记录</b><p>点击顶部刷新按钮，或在「找参考」中输入检索词。</p></div>';
@@ -11,18 +70,23 @@ function renderRound(){
  const kind=latestRun?.kind||prefs.lastKind,logs=latestRun?.log||prefs.log;
  el.hidden=page==='stars'||!logs?.length||(kind==='search'?(!TopSearch.active||!latestRun&&!TopSearch.complete):!latestRun&&(Refs.active?(!Refs.online||kind!=='ref'||!Refs.filtering):kind==='ref'||chip!=='round'));
  if(el.hidden)return;
- const buckets=new Map();
+ const buckets=new Map(),counts=new Map();
+ if(kind==='search'&&!latestRun)for(const row of shown)counts.set(row.site,(counts.get(row.site)||0)+1);
  for(const row of logs){
   const list=buckets.get(row.site)||[];list.push(row);buckets.set(row.site,list);
  }
  let html='';
  for(const [site,list] of buckets){
-  const done=!latestRun||list.every(x=>x.done),failed=list.some(x=>x.error||x.failed),num=kind==='search'&&!latestRun?shown.filter(x=>x.site===site).length:list.reduce((a,e)=>a+(e.admitted||0),0),n=list.reduce((a,e)=>a+(e.read||0),0);
+  const done=!latestRun||list.every(x=>x.done),failed=list.some(x=>x.error||x.failed),num=kind==='search'&&!latestRun?counts.get(site)||0:list.reduce((a,e)=>a+(e.admitted||0),0),n=list.reduce((a,e)=>a+(e.read||0),0);
   const label=!done?'读取中':latestRun?(failed&&!n?'受限':'读到 '+n):num?num+' 幅':failed?'受限':n?'未入选':'无结果';
   const details=list.map(x=>x.name+' · '+(x.error||x.note||'读取 '+x.read+' 张')).join('\n');
   html+='<button data-panel="log" class="'+(num?'pass':failed?'fail':'')+'" title="'+esc(details)+'"><i class="mark '+site+'">'+marks[site]+'</i>'+SITES[site].name+' <em>'+esc(label)+'</em></button>';
  }
- el.innerHTML=html;
+ if(!latestRun||latestRun.html!==html){
+  el.innerHTML=html;
+  if(latestRun)latestRun.html=html;
+ }
+ latestRun?.preview?.mount(el);
 }
 function welcome(el){
  const available=prefs.range.sites, history=!!prefs.last;
