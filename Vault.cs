@@ -25,8 +25,11 @@ internal sealed partial class Desk {
         return "绘迷咖 - "+(s.Length==0?"作品":s);
     }
     static string TinyText(string file, int max) {
-        if(!Catalog.RegularFile(file)||new FileInfo(file).Length>max)throw new IOException("收藏库文件异常");
-        return File.ReadAllText(file,utf);
+        if(!Catalog.RegularFile(file))throw new IOException("收藏库文件异常");
+        using(var input=File.OpenRead(file)){
+            if(input.Length>max)throw new IOException("收藏库文件异常");
+            using(var reader=new StreamReader(input,utf,true))return reader.ReadToEnd();
+        }
     }
     static void CheckLocal(string path) {
         if(String.IsNullOrWhiteSpace(path)||path!=Path.GetFullPath(path))throw new IOException("请重新选择收藏位置");
@@ -69,14 +72,16 @@ internal sealed partial class Desk {
             }
             CheckShelf(folder,token);
             var list=new List<string>();int errors=0,total=0;
+            var parser=Json();
+            var images=Path.Combine(folder,"images");
             foreach(var path in Directory.EnumerateFiles(Path.Combine(folder,"info"),"*.json")){
                 string file=Path.GetFileNameWithoutExtension(path);
                 if(!Catalog.ValidName(file))continue;
                 try {
                     string raw=TinyText(path,49152);
-                    var meta=Json().Deserialize<Dictionary<string,object>>(raw);
+                    var meta=parser.Deserialize<Dictionary<string,object>>(raw);
                     if(Field(meta,"file")!=file)throw new IOException();
-                    if(!Catalog.RegularFile(Path.Combine(folder,"images",file))){errors++;continue;}
+                    if(!Catalog.RegularFile(Path.Combine(images,file))){errors++;continue;}
                     total+=raw.Length;
                     if(total>16000000)throw new InvalidOperationException("收藏索引过大，请分库整理");
                     list.Add(raw);
@@ -94,9 +99,7 @@ internal sealed partial class Desk {
     }
     Stream ShelfRead(string file) {
         lock(shelfLock) {
-            var path=MediaPath(file);
-            if(!Catalog.RegularFile(path)||new FileInfo(path).Length>36*1024*1024)return null;
-            return new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete);
+            return Catalog.OpenPicture(MediaPath(file));
         }
     }
     internal static void ValidateBytes(byte[] bytes,string file){
@@ -111,11 +114,21 @@ internal sealed partial class Desk {
               System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("web."+src.Replace('/','.')):
               library.Picture(file)){
             if(input==null||input.Length>36*1024*1024)throw new IOException("图片缺失，请检查磁盘或重新读取原帖");
-            using(var buffer=new MemoryStream()){
-                input.CopyTo(buffer);var bytes=buffer.ToArray();
-                ValidateBytes(bytes,file);return bytes;
+            var bytes=new byte[(int)input.Length];
+            for(int offset=0;offset<bytes.Length;){
+                int read=input.Read(bytes,offset,bytes.Length-offset);
+                if(read==0)throw new EndOfStreamException("图片读取不完整");
+                offset+=read;
             }
+            ValidateBytes(bytes,file);return bytes;
         }
+    }
+    byte[] ReadTransfer(Dictionary<string,object> d) {
+        string file=Field(d,"file"),src=Field(d,"src");
+        if(src!="transient"&&src!="import")return ReadOriginal(file,src);
+        var bytes=Convert.FromBase64String(Field(d,"data"));
+        ValidateBytes(bytes,file);
+        return bytes;
     }
     object PutFavorite(Dictionary<string,object> d) {
         string file=Field(d,"file"),raw=Field(d,"json"),src=Field(d,"src");
@@ -125,18 +138,15 @@ internal sealed partial class Desk {
             var path=MediaPath(file);
             var card=Path.Combine(shelf,"info",file+".json");
             bool known=Catalog.RegularFile(card);
-            if(known && Field(Json().Deserialize<Dictionary<string,object>>(TinyText(card,49152)),"file")!=file)
+            string previous=known?TinyText(card,49152):null;
+            if(known && Field(Json().Deserialize<Dictionary<string,object>>(previous),"file")!=file)
                 throw new IOException("原资料异常，未覆盖");
             if(!Catalog.RegularFile(path)) {
                 if(src=="disk")throw new IOException("未找到收藏文件，请检查磁盘");
-                if(src=="import"){
-                    var bytes=Convert.FromBase64String(Field(d,"data"));
-                    ValidateBytes(bytes,file);
-                    Catalog.Write(path,bytes,false);
-                }else Catalog.Write(path,ReadOriginal(file,src),false);
+                Catalog.Write(path,ReadTransfer(d),false);
             }else if(!known||src!="disk") ReadOriginal(file,"disk");
             // Retain a previous card's edits, tags and source even if its image was missing.
-            if(known&&src=="import")return TinyText(card,49152);
+            if(known&&src=="import")return previous;
             Catalog.Write(card,utf.GetBytes(raw),known);
             return true;
         }
@@ -164,7 +174,7 @@ internal sealed partial class Desk {
                     return await Task.Run(()=>OpenShelf(folder));
                 }
             }
-            var bytes=await Task.Run(()=>ReadOriginal(file,Field(d,"src")));
+            var bytes=await Task.Run(()=>ReadTransfer(d));
             string ext=Path.GetExtension(file);
             using(var dialog=new SaveFileDialog{
                 Title="保存图片 · 保留原文件格式",RestoreDirectory=true,CheckPathExists=true,

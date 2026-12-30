@@ -18,8 +18,8 @@ using Microsoft.Web.WebView2.Core;
 [assembly: AssemblyTitle("绘迷咖")]
 [assembly: AssemblyDescription("画师作品库与跨平台参考检索")]
 [assembly: AssemblyProduct("绘迷咖 ArtMika")]
-[assembly: AssemblyVersion("4.1.0.0")]
-[assembly: AssemblyFileVersion("4.1.0.0")]
+[assembly: AssemblyVersion("4.2.0.0")]
+[assembly: AssemblyFileVersion("4.2.0.0")]
 
 internal static class Program {
     internal static bool Test;
@@ -69,6 +69,7 @@ internal sealed partial class Desk:Form {
     readonly Label splash;
     readonly System.Windows.Forms.Timer watchdog;
     readonly Dictionary<string,CancellationTokenSource> inflight=new Dictionary<string,CancellationTokenSource>();
+    Task preferenceWrite;
     bool exiting,ready,immersive;
     FormWindowState savedState;
     Rectangle savedRect;
@@ -89,7 +90,7 @@ internal sealed partial class Desk:Form {
     }
     Desk(){
         library=new Catalog(Path.Combine(Program.Profile,"Library"));
-        Text="绘迷咖 ArtMika 4.1  ·  画师作品库";
+        Text="绘迷咖 ArtMika 4.2  ·  画师作品库";
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         BackColor=Ink; ForeColor=Color.WhiteSmoke;
         StartPosition=FormStartPosition.CenterScreen;
@@ -110,6 +111,9 @@ internal sealed partial class Desk:Form {
         FormClosing+=delegate{
             exiting=true;watchdog.Stop();
             foreach(var op in inflight.Values.ToArray())op.Cancel();
+            // The UI queues preference saves one at a time. Finish a pending
+            // atomic replace before releasing this profile to a new instance.
+            if(preferenceWrite!=null)try{preferenceWrite.Wait();}catch(AggregateException){}
             ClosePages();
         };
         FormClosed+=delegate{watchdog.Dispose();};
@@ -168,6 +172,31 @@ internal sealed partial class Desk:Form {
         try{Process.Start(new ProcessStartInfo(new Uri(address).AbsoluteUri){UseShellExecute=true});}catch{}
     }
     const string Policies="Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; form-action 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'\r\n";
+    // A slow collection drive or a concurrent atomic write must not block the
+    // window's message pump. Only file I/O leaves WebView2's owning thread.
+    readonly SemaphoreSlim imageReads=new SemaphoreSlim(3);
+    async void ServeImage(CoreWebView2WebResourceRequestedEventArgs e,string file,string type){
+        using(var pending=e.GetDeferral()){
+            Stream bytes=null;
+            await imageReads.WaitAsync();
+            try{
+                if(exiting)return;
+                try{
+                    bytes=await Task.Run(()=>file.StartsWith("shelf/",StringComparison.Ordinal)
+                        ? ShelfRead(file.Substring(6)) : library.Picture(file.Substring(7)));
+                }catch(Exception){bytes=null;}
+                if(exiting||screen.IsDisposed)return;
+                e.Response=bytes==null
+                  ? local.CreateWebResourceResponse(null,404,"Not Found","Content-Type: text/plain\r\n")
+                  : local.CreateWebResourceResponse(bytes,200,"OK","Content-Type: "+type+"\r\n"+Policies);
+                bytes=null; // WebView2 now owns the stream.
+            }catch(COMException){}catch(InvalidOperationException){}
+            finally{
+                if(bytes!=null)bytes.Dispose();
+                imageReads.Release();
+            }
+        }
+    }
     void Serve(object sender,CoreWebView2WebResourceRequestedEventArgs e){
         var raw=e.Request.Uri;
         if(raw.StartsWith("data:")||raw.StartsWith("blob:"))return;
@@ -189,10 +218,8 @@ internal sealed partial class Desk:Form {
         if(type!=null && !file.Contains("..") && file!="extract.js" && file!="session-check.js" && file!="mihuashi-extract.js" && e.Request.Method=="GET"){
             if(System.Text.RegularExpressions.Regex.IsMatch(file,@"^walls/[0-9]{13}-[0-9a-f-]{36}\.jpg$")){
                 try{bytes=new FileStream(Path.Combine(Program.Profile,"Studio",file),FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete);}catch{}
-            }else if(file.StartsWith("shelf/",StringComparison.Ordinal)){
-                try{bytes=ShelfRead(file.Substring(6));}catch{bytes=null;}
-            }else if(file.StartsWith("images/",StringComparison.Ordinal)){
-                try{bytes=library.Picture(file.Substring(7));}catch{bytes=null;}
+            }else if(file.StartsWith("shelf/",StringComparison.Ordinal)||file.StartsWith("images/",StringComparison.Ordinal)){
+                ServeImage(e,file,type);return;
             }else{
                 using(var src=Assembly.GetExecutingAssembly().GetManifestResourceStream("web."+file.Replace('/','.'))){
                     if(src!=null){bytes=new MemoryStream();src.CopyTo(bytes);bytes.Position=0;}
@@ -210,13 +237,42 @@ internal sealed partial class Desk:Form {
         if(exiting||screen.IsDisposed||screen.CoreWebView2==null||screen.CoreWebView2.Source!=Home)return;
         screen.CoreWebView2.PostWebMessageAsJson(Json().Serialize(new{id,ok,result,error}));
     }
+    // Avoid passing multi-MB ASCII strings through JavaScriptSerializer's
+    // character-by-character unescaping loop.
+    // Parse the full envelope normally, and keep the existing decoder, size,
+    // file and hash checks. Escaped strings fall back to normal parsing.
+    static Dictionary<string,object> ReadMessage(string raw){
+        var parser=Json();
+        if(raw.Length>131072){
+            const string image="\"base64\":\"",import="\"data\":\"";
+            int index=raw.IndexOf(image,0,131072,StringComparison.Ordinal);
+            bool isImport=index<0;
+            if(isImport)index=raw.IndexOf(import,0,131072,StringComparison.Ordinal);
+            int start=index+(isImport?import:image).Length;
+            int end=index<0?-1:raw.IndexOf('"',start);
+            if(end-start>=131072&&raw.IndexOf('\\',start,end-start)<0){
+                var message=parser.Deserialize<Dictionary<string,object>>(raw.Remove(start,end-start));
+                string field=isImport?"data":"base64";
+                object body;
+                string operation=Field(message,"op");
+                if((isImport?(operation=="shelfPut"||operation=="shelfExport"):operation=="putPicture")&&message.TryGetValue("data",out body)){
+                    var payload=body as Dictionary<string,object>;
+                    if(payload!=null&&payload.ContainsKey(field)&&"".Equals(payload[field])){
+                        payload[field]=raw.Substring(start,end-start);
+                        return message;
+                    }
+                }
+            }
+        }
+        return parser.Deserialize<Dictionary<string,object>>(raw);
+    }
     async void MessageFromUI(object sender,CoreWebView2WebMessageReceivedEventArgs args){
         if(exiting||args.Source!=Home||screen.CoreWebView2.Source!=Home)return;
         string id="",op="";
         CancellationTokenSource cancel=null;
         try{
             var data=args.WebMessageAsJson;if(data==null||data.Length>52*1024*1024)return;
-            var message=data.Length>524288?await Task.Run(()=>Json().Deserialize<Dictionary<string,object>>(data)):Json().Deserialize<Dictionary<string,object>>(data);
+            var message=data.Length>131072?await Task.Run(()=>ReadMessage(data)):Json().Deserialize<Dictionary<string,object>>(data);
             if(exiting)return;
             id=Field(message,"id");op=Field(message,"op");
             if(id.Length<1||id.Length>128||inflight.ContainsKey(id))return;
@@ -253,7 +309,12 @@ internal sealed partial class Desk:Form {
             object value=await Dispatch(op,d,cancel.Token);
             if(cancel.IsCancellationRequested&&op=="open"&&value is string)ClosePage((string)value);
             cancel.Token.ThrowIfCancellationRequested();
-            Reply(id,true,value,null);
+            if(op=="get"||op=="model"||op=="shelfList"||op=="shelfPick"||op=="catalogLoad"){
+                string response=await Task.Run(()=>Json().Serialize(new{id,ok=true,result=value,error=(string)null}),cancel.Token);
+                cancel.Token.ThrowIfCancellationRequested();
+                if(!exiting&&!screen.IsDisposed&&screen.CoreWebView2!=null&&screen.CoreWebView2.Source==Home)
+                    screen.CoreWebView2.PostWebMessageAsJson(response);
+            }else Reply(id,true,value,null);
         }catch(OperationCanceledException){Reply(id,false,null,"操作已取消或超时");}
         catch(Exception e){Reply(id,false,null,e.GetBaseException().Message);}
         finally{if(cancel!=null){inflight.Remove(id);cancel.Dispose();}}
@@ -296,7 +357,8 @@ internal sealed partial class Desk:Form {
             case "catalogSave":{
                 string name=Field(data,"key"),json=Field(data,"json");
                 if(name=="prefs"){
-                    library.Save(name,json);
+                    preferenceWrite=Task.Run(()=>library.Save(name,json));
+                    await preferenceWrite;
                 }else if(name=="works"){
                     var keep=data.ContainsKey("keep")?data["keep"] as System.Collections.IEnumerable:null;
                     var files=keep==null?null:keep.Cast<object>().OfType<string>().Distinct().ToArray();

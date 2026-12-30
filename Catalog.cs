@@ -159,12 +159,23 @@ internal sealed class Catalog
         }
     }
 
+    // Validate the length on the open handle, not a second lookup of its path.
+    internal static Stream OpenPicture(string path)
+    {
+        if (!RegularFile(path)) return null;
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        try {
+            long size = stream.Length;
+            if (size > 0 && size <= PictureLimit) return stream;
+        } catch { stream.Dispose(); throw; }
+        stream.Dispose();
+        return null;
+    }
+
     public Stream Picture(string file)
     {
         lock (gate) {
-            if (!HasPicture(file)) return null;
-            return new FileStream(PicturePath(file), FileMode.Open, FileAccess.Read,
-                FileShare.Read | FileShare.Delete);
+            return ValidName(file) ? OpenPicture(PicturePath(file)) : null;
         }
     }
 
