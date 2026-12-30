@@ -6,7 +6,7 @@ const ArtMika=(()=>{
   d.querySelector('.amHeading button').onclick=()=>d.close();document.body.append(d);return d;
  };
  const themes=[
- ['深海','111823','1c2735','87dfff','2875af'],
+ ['深海','101217','191d24','8ed9ff','296cc2'],
  ['石墨','151719','24272b','dce6f1','50637a'],
  ['青松','101f20','1c3132','85ead7','247869'],
  ['暮紫','191624','2b253b','c4b0ff','7152bd']

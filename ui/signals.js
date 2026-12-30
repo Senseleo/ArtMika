@@ -35,7 +35,7 @@ const Signals = (() => {
   const byHand = /手[绘繪描書画]|纯手工|純手工|亲手画|親手畫|手で描|自分で描|손그림|직접그린|직접그렸|\b(?:hand ?(?:drawn|painted|drawing|painting)|(?:painted|drawn|made) by hand|human ?(?:made|drawn|art(?:ist)?)|[0-9]+% human)\b/;
   const process = /绘画过程|繪畫過程|绘制过程|繪製過程|作画过程|作畫過程|绘图过程|上色过[程場]|上色過程|过程图|過程圖|过程视频|過程影片|绘画步骤|繪畫步驟|步骤图|步驟圖|草稿|打稿|起稿|草图|草圖|线稿|線稿|線画|下描[きく]|下書き|作画過程|制作過程|描画過程|メイキング|途中経過|タイムラプス|イラスト進捗|작업과정|그림과정|그리는과정|타임랩스|러프스케치|\b(?:wip|work ?in ?progress|in progress|speed ?(?:paint(?:ing)?|draw(?:ing)?)|time ?lapse|making ?of|(?:drawing|painting|art|work) ?process|process (?:video|shots?|gif)|sketch to final|line ?art|step ?by ?step|rough sketch)\b/;
   const art = /插[画畫图圖]|画师|畫師|画[稿作图画]|畫[稿作圖畫]|绘[画本图制师]|繪[畫本圖製師]|厚涂|厚塗|板绘|板繪|原[画畫]|立[绘繪]|涂鸦|塗鴉|素描|速写|速寫|水[彩墨粉]|油[画畫]|人设|人設|角色设计|角色設計|同人|二创|二創|像素画|漫画|漫畫|约稿|約稿|練習絵|創作絵|イラスト|お絵かき|絵描|描いた|描きました|ファンアート|落書き|らくがき|デッサン|スケッチ|그림|일러스트|팬아트|드로잉|낙서|스케치|\b(?:arts?|artist|artworks?|illustrat(?:ion|ions|or|ed)|draw(?:ings?|s|n)?|drew|paint(?:ings?|ed|er)?|sketch(?:es|ing|book)?|doodle(?:s|d)?|watercolou?rs?|gouache|acrylics?|ink(?:ing|ed)?|procreate|clip ?studio(?: ?paint)?|portrait|commissions?|comics?|manga|oc|inktober|artshare|artfight|character ?design|(?:fan|concept|digital|traditional|pixel|character|original|anime|game|fantasy|oc|my|clipstudio|cover|2d|3d) ?(?:arts?|work|paint(?:ing)?s?|drawings?|illustration))\b/;
-  const repost = /搬运|搬運|转载|轉載|转发自|轉發自|转自|轉自|出处不明|出處不明|侵删|侵刪|图源|圖源|非本人|非原创|非原創|代发|代發|まとめサイト|転載|拾い画|拾い絵|作者不明|퍼옴|재업로드|출처불명|\b(?:repost(?:ed|ing|s)?|reupload(?:ed|s)?|reblog|not (?:my|mine)|artist (?:unknown|credit)|credits? (?:to|goes to)|source unknown|via pinterest|art archive)\b/;
+  const repost = /搬运|搬運|转载|轉載|转发自|轉發自|转自|轉自|侵删|侵刪|非本人|非原创|非原創|代发|代發|まとめサイト|転載|拾い画|拾い絵|퍼옴|재업로드|\b(?:repost(?:ed|ing|s)?|reupload(?:ed|s)?|reblog|not (?:my|mine)|via pinterest|art archive)\b/;
   const unsafe = /\b(?:n[ .]?s[ .]?f[ .]?w|lewd\w*|hentai|porn\w*|explicit|nudes?|nudity|erotica?|fetish\w*|gore|guro|ecchi|rule ?34|r ?18g?|18 ?plus|adult only|adults only)\b|(?:^|[^\d])18\s*\+|未满18|未滿18|18[岁歲歳]?(?:禁|以上限定|未満禁止)|成人[向用級级]|色情|露点|露點|裸[体體露]|全裸|性爱|性愛|性描[写寫]|エロ|アダルト|すけべ|スケベ|センシティブ|후방주의|성인용|야짤|19금|🔞/;
 
   function check(text) {
@@ -54,7 +54,7 @@ const Signals = (() => {
     const sensitive = s.replace(/\b(?:no nsfw|nsfw free|sfw only|no nudity)\b/g, ' ');
     const declared=/(?:ai\s*(?:生成|作画|作畫|絵|画像|画|畫|绘[画图制]?|繪[畫圖製]?|イラスト|製作|制作|で生成|で描|が描|産|생성|그림)|生成ai(?:を使|使用|作品|による)|(?:由|使用)ai(?:完成|创作|創作|制作)|(?:^|[^a-z0-9])(?:aigc|ai ?(?:generated|artwork|art|image|illust(?:ration)?|drawing|painting|generation|created))(?:\b|$)|(?:generated|created|drawn|made) (?:by|with|using) (?:an? )?ai\b|(?:^|[#\s])(?:midjourney|novelai|stablediffusion|sdxl|nai diffusion|nijijourney|comfyui|stable diffusion|niji journey)(?:$|[\s#,.、，])|<lora:|txt2img\b|img2img\b)/i.test(rest);
     return {declared,risk, hand, process: progress, art: hand || progress || art.test(s),
-      repost: repost.test(credit.replace(/无断転載/g, ' ')) || /原[图圖][来來]源|\bart credits?\b/.test(credit),
+      repost: repost.test(credit.replace(/无断転載/g, ' ')),
       unsafe: unsafe.test(sensitive)};
   }
 

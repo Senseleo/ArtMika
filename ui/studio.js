@@ -48,11 +48,13 @@ const Studio=(()=>{
  }
  function detail(item){
   const present=prefs.boards.filter(b=>b.ids.includes(item.id));
-  return '<button id="assignBoard" title="'+esc(present.map(b=>b.name).join('、')||'整理当前作品')+'">'+icon('folder',16)+(present.length?'已加入 '+present.length+' 个参考集':'加入参考集')+'</button>'+Taste.controls(item);
+  return '<button id="assignBoard" title="'+esc(present.map(b=>b.name).join('、')||'整理当前作品')+'">'+icon('folder',16)+(present.length?'已加入 '+present.length+' 个参考集':'加入参考集')+'</button>';
  }
+ let lastGroups;
  function renderBoards(){
-  const visible=new Set([...rows,...PRINTS].filter(r=>!hidden(r,true)).map(r=>r.id));
-  list.innerHTML=prefs.boards.map(b=>rowButton(b.id,b.name,b.ids.filter(id=>visible.has(id)).length,icon('folder',16),page==='board'&&boardId===b.id,'board')).join('')||'<button class="sideBtn" id="newFirst">'+icon('folder',16)+'新建参考集</button>';
+  const visible=prefs.boards.length?new Set([...rows,...PRINTS].filter(r=>!hidden(r,true)).map(r=>r.id)):null;
+  const groups=prefs.boards.map(b=>rowButton(b.id,b.name,b.ids.filter(id=>visible.has(id)).length,icon('folder',16),page==='board'&&boardId===b.id,'board')).join('')||'<button class="sideBtn" id="newFirst">'+icon('folder',16)+'新建参考集</button>';
+  if(groups!==lastGroups){list.innerHTML=groups;lastGroups=groups}
   head.hidden=page!=='board'||!current();
   if(!head.hidden){
    head.innerHTML='<span>用右栏或拖放整理作品</span><button id="boardRename" class="link">重命名</button><button id="boardRemove" class="link">删除参考集</button>';
@@ -83,7 +85,7 @@ const Studio=(()=>{
   return +[...adjacent.children].reduce((a,b)=>Math.abs(center(a)-cur)<=Math.abs(center(b)-cur)?a:b).dataset.index;
  }
  function help(){
-  const keys=[['全平台搜索 / 收藏内筛选','/'],['不感兴趣 · 选择原因','D'],['缩略图只看图片','T'],['选中相邻作品','方向键'],['预览 / 关闭','空格'],['收藏 / 取消收藏','S'],['固定 A，再选 B 对比','C'],['明度检查（大图、对比）','G'],['水平翻转（大图）','H'],['适应窗口 / 原始像素（大图）','0 / 1'],['双图交换位置','X'],['放大 / 缩小','+ / −'],['大图全屏','F'],['退出当前窗口','Esc']];
+  const keys=[['全平台搜索 / 收藏内筛选','/'],['不感兴趣 · 选择原因','D'],['作品信息','I'],['简洁模式','Tab'],['缩略图只看图片','T'],['选中相邻作品','方向键'],['预览 / 关闭','空格'],['收藏 / 取消收藏','S'],['固定 A，再选 B 对比','C'],['明度检查（大图、对比）','G'],['水平翻转（大图）','H'],['适应窗口 / 原始像素（大图）','0 / 1'],['双图交换位置','X'],['放大 / 缩小','+ / −'],['大图全屏','F'],['退出当前窗口','Esc']];
   openDialog('快捷键',keys.map(([t,k])=>'<div class="keyRow">'+t+'<kbd>'+k+'</kbd></div>').join(''));
  }
  function init(){

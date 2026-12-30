@@ -77,7 +77,63 @@ const Resolution=(()=>{
   const thumb=base.u.href;
   const variants=[...sizes].filter(([url,n])=>url!==thumb&&n>=sizes.get(thumb))
     .sort((a,b)=>b[1]-a[1]).slice(0,4).map(v=>v[0]);
-  return {image:variants[0]||thumb,variants:variants.slice(1),thumb};
+  // Keep the highest-quality links, but also retain one responsive source
+  // for the feed even if the browser already chose a much larger image.
+  const previewSrc=[...sizes].filter(([url,n])=>n>=500&&n<=1100&&!crop(url)&&!full(url))
+    .sort((a,b)=>Math.abs(a[1]-800)-Math.abs(b[1]-800))[0]?.[0];
+  return {image:variants[0]||thumb,variants:variants.slice(1),thumb,...(previewSrc?{previewSrc}:{})};
+ }
+ function crop(url){
+  return /\/(?:custom-thumb|(?:micro|smaller|small)_square)\/|_(?:square|custom)\d+\.|\/(?:c\/)?(\d+)x\1(?:_[^/]*)?\/|_(?:fwcrop|sq|blur)\d+|[?&]name=thumb(?:&|$)|:thumb$/i.test(url);
+ }
+ function full(url){
+  return /\/(?:img-original|originals|original|4k|large|feed_fullsize)\/|[?&]name=orig(?:&|$)|:orig$/i.test(url);
+ }
+ function preview(item){
+  const {site,url,image,thumb,previewSrc}=item;
+  const base=asset(site,thumb||image,url);
+  if(!base)return '';
+  const hint=asset(site,previewSrc,url);
+  if(hint&&(hint.key===base.key||site==='mihuashi')&&!crop(hint.u.href)&&!full(hint.u.href))return hint.u.href;
+  const u=base.u,p=u.pathname;
+  // Reuse platform-supplied URLs exactly, including signatures. Only use
+  // known public resize routes when their parameters carry no signature.
+  if(site==='artstation'){
+   if(/\/medium\//i.test(p))return u.href;
+   const m=art.exec(p);
+   if(m&&(!u.search||/^\?\d+$/.test(u.search)))return u.origin+m[1]+'medium'+m[2]+u.search;
+  }
+  if(site==='x'){
+   if(/[?&]name=(?:small|medium|(?:[6-9]\d\d|1000)x\d+)(?:&|$)|:(?:small|medium)$/i.test(u.href))return u.href;
+   const m=xm.exec(p);
+   if(m&&[...u.searchParams.keys()].every(k=>k==='format'||k==='name')&&
+      u.searchParams.getAll('name').length<=1&&u.searchParams.getAll('format').length<=1){
+    const ext=u.searchParams.get('format')||m[2]||'jpg';
+    if(/^(?:jpg|jpeg|png|webp|gif)$/i.test(ext))return u.origin+'/media/'+m[1]+'?format='+ext+'&name=small';
+   }
+  }
+  if(site==='bsky'){
+   if(p.startsWith('/img/feed_thumbnail/'))return u.href;
+   if(!u.search&&p.startsWith('/img/feed_fullsize/'))return u.href.replace('/img/feed_fullsize/','/img/feed_thumbnail/');
+  }
+  if(site==='pixiv'){
+   if(/\/img-master\/.*_master1200\.jpg$/i.test(p)&&!crop(p)&&!/^\/c\/[1-4]\d\dx/.test(p))return u.href;
+   const id=px.exec(p)?.[1];
+   if(!u.search&&u.hostname==='i.pximg.net'&&id?.startsWith('img/')&&/_p\d+$/.test(id))
+    return u.origin+'/img-master/'+id+'_master1200.jpg';
+  }
+  if(site==='pinterest'&&pin.test(p)){
+   if(/^\/(?:564|736|800|1000)x\//.test(p))return u.href;
+   if(!u.search&&u.hostname==='i.pinimg.com')return u.origin+p.replace(/^\/[^/]+\//,'/736x/');
+  }
+  if(site==='huaban'&&hb.test(p)){
+   if(/_fw[5-9]\d\d(?:$|[\/_])/.test(p))return u.href;
+   if(!u.search)return u.origin+'/'+hb.exec(p)[1]+'_fw658';
+  }
+  if(full(u.href)||crop(u.href))return '';
+  const size=Math.max(+item.width||0,+item.height||0);
+  if(size>480&&size<=1150||(!size&&thumb&&image!==thumb))return u.href;
+  return '';
  }
  // Generate only recognized, unsigned size forms of the same CDN asset.
  function larger(site,u){
@@ -119,14 +175,13 @@ const Resolution=(()=>{
   // Other sites expose alternate resolutions with a common CDN identity.
   const same=file=>file&&(file.key===base.key||site==='mihuashi');
   const lead=asset(site,image,url),best=same(lead)?lead:base;
-  for(const raw of [...larger(site,best.u),image,...(Array.isArray(variants)?variants.slice(0,4):[])]){
+  for(const raw of [...larger(site,best.u),image,...(Array.isArray(variants)?variants.slice(0,12):[])]){
    const file=asset(site,raw,url);
    if(!same(file)||file.u.href===base.u.href)continue;
    seen.add(file.u.href);
-   if(seen.size>=4)break;
   }
   seen.add(base.u.href);
   return [...seen];
  }
- return Object.freeze({visible,candidates});
+ return Object.freeze({visible,candidates,preview,crop});
 })();

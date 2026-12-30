@@ -45,12 +45,24 @@ function recheckGroups(pool=rows){
   if(item.status==='vision'&&(!Scope.relaxed(item)||/^可能不是绘画/.test(item.reason||''))&&
      (typeof Screening==='undefined'||Screening.on||/^可能不是绘画/.test(item.reason||'')))continue;
   if(item.status==='failed'&&!item.retryReview)continue;
-  if(Scope.styleBlock(item))continue;
   if(judge(item)[0]!=='ok')continue;
   if(!bySite.has(item.site))bySite.set(item.site,{site:item.site,name:SITES[item.site].name+' · 重新筛选',review:[]});
   bySite.get(item.site).review.push({...item});
  }
  return [...bySite.values()];
+}
+// Reconsider a few old metadata-only rejects after new work, without
+// contacting extra platforms or requesting full originals in the background.
+function oldPreviews(planned){
+ const enabled=new Set(planned.filter(s=>!s.review&&!Sessions.skipReason(s.site)).map(s=>s.site));
+ const prior=rows.filter(r=>enabled.has(r.site)&&(r.status==='style'||r.status==='unknown'));
+ if(!prior.length)return [];
+ const groups=recheckGroups(prior),out=[];
+ for(const source of groups){
+  if(out.length>=3)break;
+  out.push({...source,legacy:true,review:source.review.slice(0,1)});
+ }
+ return out;
 }
 async function refresh(kind='daily',phrase='',supply=null) {
  if(kind==='personal'){
@@ -95,12 +107,40 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
   toast('请先启用画师或添加订阅页面');
   return;
  }
+ if(kind==='daily'&&!leading&&rows.length)sources=sources.concat(oldPreviews(sources));
  if (manager.open) manager.close();
+ const log=sources.map(({name,site,discover,url,topic,styleRequest})=>({name,site,discover:!!discover,url,topic,styleRequest,error:'',note:'',read:0,admitted:0,failed:0,excluded:0,blocked:0,repeated:0}));
+ const combined=first?[...first.log,...log]:log;
+ // A stage may contain only one site even in an all-platform refresh.
+ // Only a deliberate one-site scope (or a manually opened artist) is a retry.
+ const stops=vision.stops||=new Map();
+ const single=['daily','random','ref','subscriptions'].includes(kind)&&prefs.range.sites.length===1?
+  prefs.range.sites[0]:kind==='artist'&&leading?'mihuashi':supply?.retrySite;
+ const skip=source=>source.review&&!source.legacy?'':stops.get(source.site)||
+  (source.site===single?'':Sessions.skipReason(source.site));
+ const markSkipped=(entry,reason)=>{
+  entry.skipped=true;entry.done=true;entry.error='已跳过 · '+reason;
+ };
+ const eligible=sources.filter((source,i)=>{
+  const reason=skip(source);
+  if(reason)markSkipped(log[i],reason);
+  return !reason;
+ });
+ if(!eligible.length){
+  const result=first?{...first,log:combined}:{ids:[],added:[],people:[],log:combined,kind,throttled:[]};
+  if(!leading&&!supply){
+   prefs.log=combined;prefs.lastKind=kind;prefs.last=Date.now();
+   prefs.success=combined.filter(r=>!r.error&&r.read).length;
+   prefs.lastRoundKept=!!(!lookupOnly&&!result.ids.length&&prefs.roundIds.length);
+   savePrefs();renderRound();
+   toast((result.ids.length?'保留优先画师结果':'已保留原有画廊')+' · 受限平台已跳过，可到「平台登录」复查');
+  }
+  if(supply)result.error='来源暂时受限，可到「平台登录」复查';
+  return result;
+ }
  busy=true;
  controller=supply?.controller||new AbortController();
  const {signal}=controller;
- const log=sources.map(({name,site,discover,url,topic,styleRequest})=>({name,site,discover:!!discover,url,topic,styleRequest,error:'',note:'',read:0,admitted:0,failed:0,excluded:0,blocked:0,repeated:0}));
- const combined=first?[...first.log,...log]:log;
  const people=[];
  const meter=$('#meter div');
  const setProgress=(label,pct)=>{
@@ -128,7 +168,7 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
   setProgress('正在打开平台来源',1);
   signal.throwIfAborted();
   let model='';
-  if (prefs.vision&&sources.some(s=>!Scope.relaxed(s))) {
+  if (prefs.vision&&eligible.some(s=>!Scope.relaxed(s))) {
    setProgress('正在检查本机视觉模型',1);
    try {
     // The two stages of one daily refresh use the same verified local model.
@@ -142,10 +182,10 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
    catch (e) {
     signal.throwIfAborted();
     const error='视觉复筛未就绪 · '+message(e);
-    if(sources.some(s=>Scope.relaxed(s))){
-     sources.forEach((s,i)=>{if(!Scope.relaxed(s))log[i].error=error});
+    if(eligible.some(s=>Scope.relaxed(s))){
+     sources.forEach((s,i)=>{if(!log[i].skipped&&!Scope.relaxed(s))log[i].error=error});
     }else{
-     log.forEach(r=>{r.done=true;r.error=error});
+     log.forEach(r=>{if(!r.skipped){r.done=true;r.error=error}});
      if(supply)return {ids:[],added:[],log,error};
      recordRun(true);savePrefs();result=error;return;
     }
@@ -156,11 +196,15 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
   const batches=[],throttled=new Set(first?.throttled||[]);
   const queued=new Map(),old=new Map(rows.map(r=>[r.id,r])),order=sources.map(()=>[]);
   const priorIds=new Set(first?.ids),priorAdded=new Set(first?.added);
-  const changes=new Map(),currentResults=new Set(),memo={images:new Map(),metrics:new Map()};
+  // The priority and cross-platform stages belong to one refresh. Reuse
+  // completed image analysis between them, never a failed request or a post
+  // decision. Raw image blobs remain bounded to the current stage.
+  const changes=new Map(),currentResults=new Set();
+  const memo={images:new Map(),metrics:vision.metrics||=new Map()};
   // Background replenishment only needs a small batch of unseen pictures.
   // Repeated cards must still honor new explicit warnings about an old work.
   const available=supply?new Set(Array.isArray(prefs.personalSeen)?prefs.personalSeen:[]):null;
-  const quota=supply?Math.ceil(18/sources.length):0;
+  const quota=supply?Math.ceil(18/eligible.length):0;
   if(supply)for(const row of rows){
    if(row.status==='ok'&&!row.disk&&prefs.range.sites.includes(row.site)&&!hidden(row))available.add(row.fingerprint||row.id);
   }
@@ -169,20 +213,23 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
    const now=Date.now();
    if(!force&&now-lastDraw<100)return;
    lastDraw=now;
-   const reading=finished<sources.length;
-   const label=(reading?'读取 '+finished+' / '+sources.length+' · ':'')+
+   const reading=finished<eligible.length;
+   const label=(reading?'读取 '+finished+' / '+eligible.length+' · ':'')+
     (model?'复筛 ':'筛选 ')+done+(reading?' 幅':' / '+queued.size);
-   setProgress(label,reading?2+38*finished/sources.length:40+55*done/Math.max(queued.size,1));
+   setProgress(label,reading?2+38*finished/eligible.length:40+55*done/Math.max(queued.size,1));
   };
-  setProgress('正在读取 0 / '+sources.length,2);
+  setProgress('正在读取 0 / '+eligible.length,2);
   const read=async ({source,index})=>{
    if (signal.aborted) return;
    const entry=log[index];
    try {
     if(entry.error)return;
+    const reason=skip(source);
+    if(reason){markSkipped(entry,reason);return}
     if(throttled.has(source.site))throw Error('原站请求过多，已暂停本轮的后续读取');
     const reader=source.site==='bsky'?(source.discover?Discovery.searchBsky:fromBsky):fromPage;
     const batch=source.review?{items:source.review,note:'按新规则复查旧记录'}:await reader(source,signal);
+    if(batch.artGate)stops.set(source.site,batch.artGate);
     if(!source.review){
      Priority.refine(batch,source);
      if(leading&&source.site==='mihuashi'&&!source.priority)people.push(...await Priority.capture(batch,source,signal,kind==='artist'));
@@ -192,11 +239,11 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
      entry.error=entry.note;entry.note='';
     }
     batches[index]=batch.items;
-   } catch(e){entry.error=message(e);}
+   } catch(e){entry.error=message(e);if(e.artGate)stops.set(source.site,e.artGate)}
    finally{
     if(/429|请求过多|操作频繁|过于频繁/.test(entry.error||entry.note))throttled.add(source.site);
     entry.done=true;finished++;
-    if(!supply&&!signal.aborted){renderRound();if(finished<sources.length)processing(true)}
+    if(!supply&&!signal.aborted){renderRound();if(finished<eligible.length)processing(true)}
    }
   };
   const screen=async ({item,index,status})=>{
@@ -215,7 +262,7 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
      entry.blocked++;
      return;
     }
-    const next=await inspect(item,previous,model,signal,memo);
+    const next=await inspect(item,previous,model,signal,memo,kind==='review');
     if(signal.aborted)return;
     if(next.status==='draft'&&previous?.status==='ok'&&(prefs.stars.includes(item.id)||(prefs.boards||[]).some(b=>b.ids.includes(item.id)))){
      changes.set(item.id,{...previous,finishState:'draft'});entry.blocked++;return;
@@ -266,6 +313,18 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
   }
   const trusted=prefs.feeds.filter(f=>f.enabled&&f.trust);
   const actors=new Map(trusted.filter(f=>f.actor).map(f=>['https://bsky.app/profile/'+f.actor,f.actor]));
+  const trustedBySite=new Map(),trustedMatches=new Map();
+  for(const feed of trusted){
+   if(!trustedBySite.has(feed.site))trustedBySite.set(feed.site,[]);
+   trustedBySite.get(feed.site).push(feed);
+  }
+  function trustedFeed(item){
+   const feeds=trustedBySite.get(item.site);
+   if(!feeds)return;
+   const key=item.site+'|'+item.profile;
+   if(!trustedMatches.has(key))trustedMatches.set(key,feeds.find(f=>profileMatches(f.url,item.profile,item.site)));
+   return trustedMatches.get(key);
+  }
   const weight={skip:6,risk:5,draft:4,other:3,ok:2,unknown:1};
   // Post IDs are site URLs (Bluesky adds a picture index). Resolve all
   // overlapping pages of one site in plan order before inspecting its images.
@@ -278,11 +337,12 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
      if(item.site==='bsky'){
       if(actors.has(item.profile)){item.trusted=true;item.source=actors.get(item.profile)}
      }else if(item.profile){
-      const feed=trusted.find(f=>f.site===item.site&&profileMatches(f.url,item.profile,item.site));
+      const feed=trustedFeed(item);
       if(feed){item.source=feed.id;item.trusted=true}
      }
      if(!item.id||item.site!==source.site||Priority.retired(item)||Priority.blockedOrigin(item)||AccountKey.blocked(item,prefs.muted)||Dismiss.skipped(item)){log[index].blocked++;continue}
      const prior=jobs.get(item.id);
+     if(source.legacy&&(prior||priorIds.has(item.id))){log[index].repeated++;continue}
      // inspect() judges each post. Only pre-judge if we must break a tie
      // or decide whether a prior rejection can be reviewed.
      const needsCheck=prior||priorIds.has(item.id)||['risk','vision'].includes(old.get(item.id)?.status)||supply&&old.has(item.id);
@@ -303,6 +363,7 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
   }
   const hosts=new Map();
   sources.forEach((source,index)=>{
+   if(log[index].skipped)return;
    if(!hosts.has(source.site))hosts.set(source.site,[]);
    hosts.get(source.site).push({source,index});
   });
@@ -324,8 +385,14 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
   processing(true);
   await Promise.all(workers);
   signal.throwIfAborted();
+  if(leading)for(const [key,entry] of memo.metrics)if(!entry.reusable)memo.metrics.delete(key);
   if(supply&&!supply.active())return null;
   if(supply&&!changes.size)return {ids:[],added:[],log,throttled:[...throttled]};
+  if(!changes.size&&!first?.ids?.length&&log.every(e=>e.error)){
+   recordRun(true);savePrefs();
+   result='本轮没有可用来源，已保留原有画廊 · 详见刷新记录';
+   return {ids:[],added:[],people,log:combined,kind,throttled:[...throttled]};
+  }
   setProgress('正在保存结果',98);
   // Commit a complete refresh at once, keeping any favourites changed while loading.
   controller=null;
@@ -388,9 +455,11 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
   }
   response={ids:admitted,added,log:combined,kind,people,throttled:[...throttled]};
   savePrefs();
-  const failures=combined.filter(r=>r.error||r.failed).length;
+  const failures=combined.filter(r=>!r.skipped&&(r.error||r.failed)).length;
+  const skipped=new Set(combined.filter(r=>r.skipped).map(r=>r.site)).size;
   result=(!prefs.success?'未读到公开作品':lookupOnly?'筛选后 '+admitted.length+' 幅候选':('入选 '+admitted.length+' 幅 · 新增 '+added.length+' 幅'))+
    (prefs.lastRoundKept?' · 保留上次发现':'')+
+   (skipped?' · 已跳过 '+skipped+' 个受限平台':'')+
    (failures?' · '+failures+' 个来源有异常，详见刷新记录':'')+(!storageOK?' · 本次仅在当前页面保留':'');
   meter.style.width='100%';
  } catch (e) {

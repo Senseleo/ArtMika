@@ -220,7 +220,8 @@ const Priority=(()=>{
   for(const id of ids){
    const r=byId.get(id);
    const base=(fresh.has(id)?8:0)+(Quality.role(r)?4:0)+(known(r)?2:r.mhsFrom?1:0);
-   scores.set(id,base*8+mhsScore(r));
+   const tie=Scope.styleBias(r)*2+(AccountKey.of(r)?1:0);
+   scores.set(id,(base*8+mhsScore(r))*8+tie);
   }
   return ids.sort((a,b)=>scores.get(b)-scores.get(a));
  }

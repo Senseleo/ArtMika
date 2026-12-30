@@ -57,8 +57,8 @@ function drawPanel(){
        <div class="tools">${button('preset','恢复默认')}${button('all','全部开启')}${button('none','全部关闭')}</div>`+
       ARTISTS.map((a,i)=>row(reference('https://bsky.app/profile/'+a.did,a.name),esc(a.style+' · '+a.note),toggle('artist:'+i,!prefs.off.includes(a.did),'订阅 '+a.name))).join('');
   }else if(sheet==='rules'){
-    panel.innerHTML=`<div class="box"><b>按画师与完成度筛选</b><p>pixiv、小红书、X、Bluesky 和已登录的米画师按优先名单放宽画风及手绘声明。通过平台账号核对，不凭昵称判断。可在「范围」调整角色优先与草稿过滤。</p></div>
-      <p>ArtStation 无需署名。Pinterest 需能定位发布者。米画师支持游客和登录会话。${prefs.range.keepSubjects!==false?'明确的 IP 角色、怪物、游戏原画、动作设计等可凭题材与署名入选。':''} 其他作品仍需手绘说明、创作过程或可靠来源。各站均过滤敏感内容、AI 生成标记和你屏蔽的账号。</p>
+    panel.innerHTML=`<div class="box"><b>画风与署名</b><p>画风和可核对的作者主页用于推荐排序。未标画风、没有署名、没写创作过程或非 AI 声明，都可以入选。</p></div>
+      <p>默认筛除 AI 生成线索和明确转载标记。仍会检查生活照、广告、未完成稿、敏感内容和屏蔽记录。通过筛选不代表已确认手绘。</p>
       <h3>本机视觉复筛</h3>`+
       `<p>将缩小副本交给本机 Ollama 复核，结果不确定或未完成的作品将隐藏。放宽的画师仍会过滤明确的 AI 生成和未完成标记。</p>
         ${prefs.vision?row('已启用',esc(prefs.vision),button('stop','停用')):''}

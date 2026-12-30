@@ -49,7 +49,7 @@ const Scope=(()=>{
   if(!label||['二次元创作','原画设计'].includes(label)&&cfg().styles.length===1&&!cfg().styles.includes('any'))return '';
   return label;
  }
- function styles(){const a=cfg().styles;return a.length===2?(cfg().keepSubjects===false?'日韩二次元':'二次元优先'):language[a[0]]}
+ function styles(){const a=cfg().styles;return a.length===2?'二次元优先':language[a[0]]+(a[0]==='any'?'':'优先')}
  function sites(){return cfg().sites.length===Discovery.sites.length?'全平台':cfg().sites.length+' 个平台'}
  function caption(){return sites()+' · '+styles()}
  function styleOf(item){
@@ -65,15 +65,15 @@ const Scope=(()=>{
   if(/(?:二次元|动漫插画|动漫风|动漫人物|番剧|赛璐璐|萌系|美少女|乙女向|兽耳娘|漫画风|動漫|漫画イラスト|キャラ絵|アニメ|萌え絵|女の子イラスト|美少年イラスト|ブルアカ|学マス|東方イラスト|애니메이션|애니풍|미소녀|원신|붕괴|젠레스 존 제로|アークナイツ|原神|崩坏|崩壊|崩鐵|崩铁|绝区零|絶区零|ゼンゼロ|ゼンレスゾーンゼロ|明日方舟|碧蓝档案|蔚蓝档案|鸣潮|鳴潮|碧蓝航线|崩壞|少女前线|genshin|honkai|arknights|blue ?archive|wuwa|wuthering ?waves|zenless|azur ?lane|fate ?grand ?order|\bfgo\b|\banime\w*|#anime|vtuber|live2d)/.test(t))return 'anime';
   return 'unknown';
  }
- function styleBlock(item){
-  if(cfg().styles.includes('any')||relaxed(item)||nativeAuthor(item)||subject(item))return '';
+ // Style is a discovery and ranking preference, never an admission rule.
+ function styleBias(item){
+  const selected=cfg().styles;
+  if(selected.includes('any'))return 0;
   const k=styleOf(item);
-  if(k==='unknown'&&Priority.evidence(item)&&cfg().styles.length===2)return '';
-  if(k==='unknown')return '缺少日韩二次元画风线索';
-  if(k==='anime'&&cfg().styles.length===2||cfg().styles.includes(k))return '';
-  return k==='anime'?'二次元作品，未分清日系或韩系':'画风不在所选范围内';
+  if(selected.includes(k)||k==='anime'&&selected.length===2)return 2;
+  return subject(item)?1:0;
  }
- function styleLabel(item){const design=Subject.categories(item);if(design.length)return design.filter(s=>['游戏原画','原画设计','动作设计'].includes(s)&&!(s==='原画设计'&&design.includes('游戏原画'))).join(' · ')||design[0];const extra=subject(item);if(extra)return extra;if(relaxed(item))return Priority.known(item)?'优先画师 · 不限画风':'pixiv · 不限画风';if(nativeAuthor(item))return SITES[item.site].name+' · 站内作者';const tag=styleOf(item);return language[tag]||({anime:'二次元 · 未细分',other:'其他画风',unknown:'画风未确认'})[tag]}
+ function styleLabel(item){const design=Subject.categories(item);if(design.length)return design.filter(s=>['游戏原画','原画设计','动作设计'].includes(s)&&!(s==='原画设计'&&design.includes('游戏原画'))).join(' · ')||design[0];const extra=subject(item);if(extra)return extra;const tag=styleOf(item);return language[tag]||({anime:'二次元 · 未细分',other:'其他画风',unknown:'暂无明确线索'})[tag]}
  function activeSubscriptions(){
   return subscriptions().filter(s=>cfg().sites.includes(s.site));
  }
@@ -159,9 +159,9 @@ const Scope=(()=>{
    '<h3>作品偏好</h3>'+
    '<label class="row"><div><b>优先角色和人物</b><p>一键刷新时，约七成平台搜索已选的人物题材。只选场景等其他题材时，仍按你的选择刷新。</p></div><input id="peopleFirst" type="checkbox" '+(c.peopleFirst!==false?'checked':'')+'></label>'+
    '<label class="row"><div><b>过滤低完成度作品</b><p>根据可用线索跳过草稿、未完成稿等作品。完成度判断可能有误，可在这里关闭。</p></div><input id="finishedOnly" type="checkbox" '+(c.finishedOnly!==false?'checked':'')+'></label>'+
-   '<h3>画风</h3>'+list('styles',Object.entries(language))+
-   '<label class="row"><div><b>保留 IP、怪物、游戏原画与动作设计</b><p>明确的题材可以跨画风入选。日韩同时选中时也保留未细分的原画设计和二次元创作。</p></div><input id="keepSubjects" type="checkbox" '+(c.keepSubjects!==false?'checked':'')+'></label>'+
-   '<label class="row"><div><b>进一步放宽 pixiv 筛选</b><p>小红书、pixiv、米画师有站内作者主页的作品默认放宽画风与手绘声明要求。开启后，pixiv 仅对明确的 AI 标记和文件风险进行 AI 拦截。</p></div><input id="pixivOpen" type="checkbox" '+(c.pixivOpen===true?'checked':'')+'></label>'+
+   '<h3>画风偏好</h3><p>只影响搜索词和推荐顺序。其他画风和未标画风的作品也会保留。</p>'+list('styles',Object.entries(language))+
+   '<label class="row"><div><b>优先 IP、怪物、游戏原画与动作设计</b><p>优先推荐这些题材，关闭后仍能看到相关作品。</p></div><input id="keepSubjects" type="checkbox" '+(c.keepSubjects!==false?'checked':'')+'></label>'+
+   '<label class="row"><div><b>进一步放宽 pixiv 筛选</b><p>开启后，pixiv 只根据明确的 AI 标记及文件风险进行 AI 拦截。</p></div><input id="pixivOpen" type="checkbox" '+(c.pixivOpen===true?'checked':'')+'></label>'+
    '<div class="rangeTitle"><h3>刷新题材</h3><button class="link" data-range="topics">全部题材</button></div>'+
    '<div class="rangeSolo"><label for="onlyTopic">只刷一个题材</label><select id="onlyTopic"><option value="-1">切换到单个题材…</option>'+[...Discovery.topics.map(t=>t.zh),...c.custom].map((x,i)=>'<option value="'+i+'">'+esc(x)+'</option>').join('')+'</select></div>'+
    list('topics',Discovery.topics.map((t,i)=>[i,t.zh]))+
@@ -214,5 +214,5 @@ const Scope=(()=>{
   if(c.custom.length>=24)return toast('已添加 24 个题材，请先移除一项');
   c.custom.push(v);c.enabledCustom.push(v);update();
  });
- return {upgrade,relaxed,nativeAuthor,subject,plan,grant,draw,styleBlock,styleLabel,caption,sites,styles,activeSubscriptions};
+ return {upgrade,relaxed,nativeAuthor,subject,plan,grant,draw,styleBias,styleLabel,caption,sites,styles,activeSubscriptions};
 })();

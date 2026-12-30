@@ -22,19 +22,54 @@ const TagSearch=(()=>{
  const canonical=v=>key(IpTags.norm(clean(v)));
  // Recheck the raw list so edits, automatic tags and exclusions take effect
  // immediately even if the catalog keeps using the same row object.
- const tagCache=new WeakMap(),tagOrder=new Intl.Collator('zh-CN');
+ const tagCache=new WeakMap(),savedTags=new WeakMap(),tagOrder=new Intl.Collator('zh-CN');
+ const same=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
  function tagData(r){
-  const raw=Vault.tags(r),prev=tagCache.get(r);
-  if(prev&&raw.length===prev.raw.length&&raw.every((v,i)=>v===prev.raw[i]))return prev;
+  // A shelf row can also appear as a search result or a reconstructed disk row.
+  // Key it by its saved record, checking the three editable lists before reuse.
+  const saved=Vault.lookup(r),prev=saved?savedTags.get(saved):tagCache.get(r);
+  if(saved&&prev&&same(saved.manual,prev.manual)&&same(saved.auto,prev.auto)&&same(saved.excluded,prev.excluded))return prev;
+  const raw=Vault.tags(r);
+  if(!saved&&prev&&same(raw,prev.raw))return prev;
   const keys=new Set(),names=[];
   for(const t of unique(raw)){
    const k=canonical(t);if(keys.has(k))continue;
    keys.add(k);names.push(t);
   }
-  const data={raw,keys,names};tagCache.set(r,data);return data;
+  const data={keys,names};
+  if(saved)savedTags.set(saved,Object.assign(data,{manual:saved.manual.slice(),auto:saved.auto.slice(),excluded:saved.excluded.slice()}));
+  else tagCache.set(r,Object.assign(data,{raw}));
+  return data;
  }
  function tags(r){return tagData(r).names.slice()}
  function has(r,word){const k=canonical(word);return !!k&&tagData(r).keys.has(k)}
+
+ // Compile exact tags once per query. Free text is normalized lazily and is
+ // discarded with the tags or when any searchable field (including notes) changes.
+ function localFilter(terms){
+  const tests=terms.map(q=>{
+   const neg=q.startsWith('-')&&q.length>1,part=neg?q.slice(1):q;
+   const tag=part.startsWith('#');
+   return {neg,part,tag,k:tag&&part.length>1?canonical(part):null};
+  });
+  return r=>{
+   const data=tagData(r);
+   let text;
+   for(const {neg,part,tag,k} of tests){
+    if(k===null&&text===undefined){
+     const fields=[r.title,r.author,r.style,r.text,r.reason,r.colorTags,r.visualTags,Vault.lookup(r)?.note||prefs.notes[r.id],SITES[r.site]?.name];
+     if(!data.fields||!same(fields,data.fields)){
+      data.fields=fields;
+      data.text=[...fields.slice(0,7),data.names.join(' '),...fields.slice(7)].join(' ').normalize('NFKC').toLowerCase();
+     }
+     text=data.text;
+    }
+    const found=k===null?text.includes(part):!!k&&data.keys.has(k);
+    if(neg?found:!found&&(tag||!Semantic.hit(r)))return false;
+   }
+   return true;
+  };
+ }
 
  // Existing callers set a plain tag. Only combinations require an internal representation.
  const prefix='\u001eT:';
@@ -191,5 +226,5 @@ const TagSearch=(()=>{
   document.addEventListener('click',e=>{if(!e.target.closest('#tagMenu,#tags'))close()});
   window.addEventListener('resize',anchor);
  }
- return Object.freeze({init,sync,tags,fromPost,match,has,key,clean,pack,canonical});
+ return Object.freeze({init,sync,tags,fromPost,match,has,key,clean,pack,canonical,localFilter});
 })();

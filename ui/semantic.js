@@ -1,4 +1,5 @@
 'use strict';
+const featureBytes=s=>Uint8Array.fromBase64?Uint8Array.fromBase64(s):Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const ArtDB=async(name,method,arg,id)=>{
  const group=name==='wall'?'walls':name;
  const send=(verb,id='',value='')=>Desktop.call('artData',{group,verb,id,value});
@@ -13,17 +14,17 @@ const ArtDB=async(name,method,arg,id)=>{
  const raw=String(method==='get'?arg:id),hash=/^[a-f0-9]{64}$/.test(raw)?raw:Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw))),x=>x.toString(16).padStart(2,'0')).join('');
  if(method==='get'){
   const s=await send('get',hash);if(!s)return null;
-  const b=Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+  const b=featureBytes(s);
   return group==='style'?JSON.parse(new TextDecoder().decode(b)):b.length===1024?new Int16Array(b.buffer):null;
  }
  const b=group==='style'?new TextEncoder().encode(JSON.stringify(arg)):new Uint8Array(arg.buffer);
  return send('put',hash,btoa(String.fromCharCode(...b)));
 };
 const Semantic=(()=>{
- const mem=new Map(),texts=new Map(),pending=new Map();
+ const mem=new Map(),texts=new Map(),pending=new Map(),pendingText=new Map();
  let enabled=false,ticket=0,timer,localHits=new Map(),term='',notice;
  const key=r=>r.fingerprint||r.cacheFile||r.file||r.id;
- const decode=s=>new Int16Array(Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer);
+ const decode=s=>new Int16Array(featureBytes(s).buffer);
  function dot(a,b){
   if(!a||!b)return 0;let n=0;for(let i=0;i<a.length;i++)n+=a[i]*b[i];return n/(32767**2);
  }
@@ -50,11 +51,18 @@ const Semantic=(()=>{
   return decode(await Desktop.call('embedImage',{value:btoa(bin)}));
  }
  async function embed(value){
-  if(!texts.has(value)){
-   const vec=decode(await Desktop.call('embedText',{value}));
-   if(texts.size>=100)texts.delete(texts.keys().next().value);texts.set(value,vec);
+  if(texts.has(value))return texts.get(value);
+  if(!pendingText.has(value)){
+   const task=Desktop.call('embedText',{value}).then(raw=>{
+    const vec=decode(raw);
+    if(vec.length!==512)throw Error('识图模型返回异常');
+    if(texts.size>=100)texts.delete(texts.keys().next().value);
+    texts.set(value,vec);
+    return vec;
+   }).finally(()=>pendingText.delete(value));
+   pendingText.set(value,task);
   }
-  return texts.get(value);
+  return pendingText.get(value);
  }
  async function load(r,img){
   const id=key(r);
@@ -86,6 +94,16 @@ const Semantic=(()=>{
   'an illustration of a person taking a mirror selfie'
  ];
  let photoVectors,photoRetry=0,photoNotice=false;
+ // Persist only the built-in photo classifier prompts, never user searches.
+ // The version follows the bundled clip1 text model and its tokenizer.
+ async function photoVector(value){
+  const id='photo-screen:clip1:v1:'+value;
+  const cached=await ArtDB('clip1','get',id).catch(()=>null);
+  if(cached&&Math.abs(dot(cached,cached)-1)<.002)return cached;
+  const vector=await embed(value);
+  ArtDB('clip1','put',vector,id).catch(()=>{});
+  return vector;
+ }
  function screenScores([mirror,person,life,photo,design,drawing,study,painting,drawnSelfie]){
   const art=Math.max(design,drawing,study,painting);
   const selfie=mirror>=.255&&mirror-art>=.012&&mirror-drawnSelfie>=.010;
@@ -98,7 +116,7 @@ const Semantic=(()=>{
  }
  async function screenPhoto(r,img){
   if(!enabled||r.disk||r.site==='local'||r.site==='prints'||!r.fingerprint||Date.now()<photoRetry)return 0;
-  if(!photoVectors)photoVectors=Promise.all(photoPrompts.map(embed));
+  if(!photoVectors)photoVectors=Promise.all(photoPrompts.map(photoVector));
   try{
    const [texts,v]=await Promise.all([photoVectors,feature(r,img)]);
    if(v?.length!==512)return 0;
@@ -148,7 +166,7 @@ const Semantic=(()=>{
     for(const row of known){if(!live())break;try{anchors.push(await feature(row))}catch{}}
    }
   }catch{if(live())toast('离线识图不可用，已保留文字结果');return hits}
-  let n=0,fail=0;
+  let n=0,fail=0,lastProgress=-Infinity;
   for(const r of list){
    if(!live())break;
    try{
@@ -156,7 +174,12 @@ const Semantic=(()=>{
     const support=anchors.some(a=>a!==v&&dot(a,v)>.77);
     if(game?sim>=.235&&(delta>.003||support):sim>=.23)hits.set(r.id,sim+delta+(support?.05:0));
    }catch{fail++}
-   if(live()&&progress)progress(++n,list.length,hits);
+   n++;
+   // A warm lookup can score thousands of images in one frame. Avoid DOM
+   // writes for each hit while preserving first and final progress updates.
+   if(live()&&progress&&(n===list.length||performance.now()-lastProgress>=90)){
+    lastProgress=performance.now();progress(n,list.length,hits);
+   }
    if(fail>=5&&fail===n){if(live())toast('部分图片无法识别，请检查缓存及 Vision 文件夹');break}
   }
   return hits;
@@ -171,9 +194,10 @@ const Semantic=(()=>{
    if(!live())return;
    const list=listed(false,'stars',true);
    notice.textContent='正在识别收藏图片…';notice.hidden=false;
+   let rendered=0;
    const hits=await match(list,term,live,(n,total,partial)=>{
     notice.textContent='识图 '+n+' / '+total;
-    if(n%25===0&&!view.open){localHits=partial;render()}
+    if(n<total&&n-rendered>=25&&!view.open){rendered=n;localHits=partial;render()}
    });
    if(live()){notice.hidden=true;localHits=hits;render()}
   },delay);

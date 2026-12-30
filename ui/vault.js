@@ -18,7 +18,7 @@ const Vault=(()=>{
  const lookup=r=>r.disk?byHash.get(r.fingerprint):(byHash.get(r.fingerprint)||ids.get(r.id));
  const marked=r=>!!lookup(r)||prefs.stars.includes(r.id);
  const original=r=>r.imageTier==='原图链接'&&(r.disk?!!direct(r):!!r.resolvedImage);
- const tier=r=>r.site==='local'?'本地原件':original(r)?'平台原图':Math.max(r.width,r.height)<=480?'预览图':'当前大图';
+ const tier=r=>r.site==='local'?'本地原件':original(r)?'平台原图':r.previewOnly||Math.max(r.width,r.height)<=480?'预览图':'当前大图';
  const size=r=>r.width+' × '+r.height+' px';
  function decode(raw){
   const o=JSON.parse(raw);
@@ -27,7 +27,7 @@ const Vault=(()=>{
   return {id:o.id,site:o.site,url:safe(o.url),title:text(o.title,240),text:text(o.text,640),profile:safe(o.profile),author:text(o.author),
    mhsFrom:safe(o.mhsFrom),resolvedImage:text(o.resolvedImage,2048),width:Math.max(1,+o.width||1),height:Math.max(1,+o.height||1),
    date:dt,published:Number(o.published)||0,suggestions:list(o.suggestions),added:dt,fingerprint:o.file.slice(0,64),file:o.file,style:text(o.style,64),auto:list(o.auto),manual:list(o.manual),
-   hashtags:list(o.hashtags),excluded:list(o.excluded),note:text(o.note,1200),imageTier:text(o.imageTier,30),
+   hashtags:list(o.hashtags),excluded:list(o.excluded),note:text(o.note,1200),imageTier:text(o.imageTier,30),previewOnly:o.previewOnly===true,
    removed:o.removed===true,status:'ok',reason:'本地收藏 · 已保存文件',disk:true};
  }
  function register(r){
@@ -66,6 +66,16 @@ const Vault=(()=>{
  }
  async function media(r){
   if(r.disk)return {file:r.file,src:'disk'};
+  if(r.blob instanceof Blob&&r.fingerprint&&!r.cacheFile){
+   const ext=r.blob.type.split('/')[1]?.toLowerCase().replace(/^jpeg$/,'jpg');
+   const file=r.fingerprint+'.'+ext;
+   if(!valid.test(file))throw Error('图片类型不支持保存');
+   const data=await new Promise((resolve,reject)=>{
+    const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(reader.error);
+    reader.readAsDataURL(r.blob);
+   });
+   return {file,src:'transient',data};
+  }
   if(valid.test(r.cacheFile)&&r.cacheFile.slice(0,64)===r.fingerprint)return {file:r.cacheFile,src:'cache'};
   if(r.site==='prints'&&/^prints\/[a-z]\d+\.(?:jpeg|png)$/.test(r.image)){
    const b=await (await fetch(r.image)).arrayBuffer(),digest=new Uint8Array(await crypto.subtle.digest('SHA-256',b));
@@ -81,7 +91,7 @@ const Vault=(()=>{
  }
  function entry(r,file,prior){
   const o={file,id:r.id.split('?')[0],site:r.site,title:r.title,text:String(r.text||'').replace(/(?:https?:\/\/|www\.)\S+/gi,' ').replace(/\s+/g,' ').trim().slice(0,640),url:safe(r.url),author:r.author,profile:AccountKey.of(r),
-    mhsFrom:safe(r.mhsFrom),width:r.width,height:r.height,date:Date.now(),published:r.date,suggestions:auto(r),imageTier:r.imageTier||tier(r),resolvedImage:direct(r),
+    mhsFrom:safe(r.mhsFrom),width:r.width,height:r.height,date:Date.now(),published:r.date,suggestions:auto(r),imageTier:r.imageTier||tier(r),previewOnly:r.previewOnly===true,resolvedImage:direct(r),
     style:r.style,auto:prefs.manualOnly?[]:auto(r),manual:prefs.tags[r.id]||[],note:prefs.notes[r.id]||''};
   if(prior){o.manual=list([...prior.manual,...o.manual]);o.auto=list([...prior.auto,...o.auto]);o.excluded=prior.excluded;o.note=o.note||prior.note}
   return decode(JSON.stringify(o));
@@ -90,12 +100,12 @@ const Vault=(()=>{
  async function add(r){
   const mediaInfo=await media(r),prev=files.get(mediaInfo.file);
   const item=entry(r,mediaInfo.file,prev);
-  await persist(item,mediaInfo.src);register(item);
+  await persist(item,mediaInfo.src,mediaInfo.data);register(item);
   for(const id of [r.id,item.id])if(!prefs.stars.includes(id))prefs.stars.push(id);
   prefs.tags[item.id]=item.manual;
   return item;
  }
- async function star(r){
+ async function star(r,full=null){
   if(!r||pending||exporting)return;
   pending=true;
   try{
@@ -107,10 +117,11 @@ const Vault=(()=>{
    }else{
     if(!dir&&!(await pick()))return;
     if(!lookup(r)){
-     if(!original(r)&&Math.max(r.width,r.height)<=480&&!busy&&r.site!=='prints'&&!r.disk){
-      toast('正在查找更清晰的版本');if(await upgradePicture(r)==='cancelled')return;r=current(r);
+     if(Originals.needed(r)){
+      toast('正在读取更清晰的版本');
+      r=full?.id===r.id?full:await Originals.obtain(r);
      }
-     if(Math.max(r.width,r.height)<=480&&!original(r)&&!await confirmFile(r,'收藏预览图'))return;
+     if((r.previewOnly||Math.max(r.width,r.height)<=480)&&!original(r)&&!await confirmFile(r,'收藏预览图'))return;
      a=await add(r);toast('已收藏 · '+tier(a)+' · '+size(a));
     }else toast('这幅图已在收藏库中');
    }
@@ -193,12 +204,15 @@ const Vault=(()=>{
    d.addEventListener('close',()=>resolve(d.returnValue==='ok'),{once:true});
   });
  }
- async function save(r){
+ async function save(r,full=null){
   if(!r||exporting||pending)return;
   exporting=true;
   try{
    const active=rows.find(x=>x.id===r.id&&x.status==='ok'&&(!r.disk||x.fingerprint===r.fingerprint||x.resolvedImage===r.resolvedImage&&!!x.resolvedImage));
-   if(active&&!original(r)&&!busy&&r.site!=='prints'){
+   if(full?.id===r.id)r=full;
+   else if(Originals.needed(r)){
+    toast('正在读取更清晰的版本');r=await Originals.obtain(r);
+   }else if(active&&!original(r)&&!busy&&r.site!=='prints'){
     const result=await upgradePicture(active);
     if(result==='cancelled')return;
     const newer=current(active);
@@ -233,6 +247,7 @@ const Vault=(()=>{
   d.querySelector('[data-find]').onclick=()=>{d.close();if(view.open)view.close();Refs.similar(r)};
  }
 
+ let lastSideMarkup;
  function paint(stars){
   const on=page==='stars';
   arrange(false);
@@ -244,7 +259,7 @@ const Vault=(()=>{
   for(const r of stars)for(const t of TagSearch.tags(r))count.set(t,(count.get(t)||0)+1);
   const tagRows=[...count].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'zh-CN'));
   const menu=[['all','全部收藏',stars.length,'heart'],['recent','最近七天',stars.filter(r=>r.disk&&Date.now()-r.date<=604800000).length,'history'],['empty','未整理',stars.filter(r=>!tags(r).length).length,'tag'],['pending','待存盘',waiting,'folder']];
-  $('#vaultSide').innerHTML='<div class="sideLabel">本地图库</div>'+menu.map(([k,label,n,g])=>rowButton(k,label,n,icon(g,16),tab===k&&!tagFilter,'shelf')).join('')+
+  const markup='<div class="sideLabel">本地图库</div>'+menu.map(([k,label,n,g])=>rowButton(k,label,n,icon(g,16),tab===k&&!tagFilter,'shelf')).join('')+
     '<div class="folderBar importBar"><button data-import>导入图片</button><button data-folder>导入文件夹</button></div><div class="importTip">也可将多张图片或文件夹拖到窗口</div>'+
     '<div class="sideLabel">收藏位置</div><div class="diskPath" title="'+esc(dir)+'">'+esc(dir||(offline?'收藏盘未连接':'尚未选择文件夹'))+'</div>'+
     '<div class="folderBar"><button data-loc>'+ (dir?'切换位置':'选择文件夹')+'</button>'+(dir?'<button data-open>打开</button>':'')+'</div>'+
@@ -252,6 +267,8 @@ const Vault=(()=>{
     '<label class="autoBox"><input id="autoTags" type="checkbox" '+(prefs.manualOnly?'':'checked')+'>收藏时自动打标签</label>'+
     '<div class="sideLabel">标签 · '+tagRows.length+'</div>'+tagRows.slice(0,120).map(([t,n],i)=>rowButton(i,t,n,'#',tagFilter===t,'vt')).join('')+
     (tagRows.length>120?'<button class="sideBtn" data-alltags>查看全部标签</button>':'');
+  if(markup===lastSideMarkup)return;
+  $('#vaultSide').innerHTML=markup;lastSideMarkup=markup;
   $('#autoTags').onchange=e=>{prefs.manualOnly=!e.target.checked;savePrefs()};
   $('#vaultSide').onclick=e=>{
    const b=e.target.closest('button');if(!b)return;
@@ -479,7 +496,7 @@ const Vault=(()=>{
   setupBatch();setupImport();
   const toggle=()=>{
    arrange(false);const state=document.body.classList.toggle('focusMode');
-   $('#simpleMode').setAttribute('aria-pressed',String(state));$('#simpleMode').textContent=state?'退出简洁':'简洁';
+   $('#simpleMode').setAttribute('aria-pressed',String(state));$('#simpleMode').textContent=state?'退出简洁':'简洁';$('#simpleMode').title=(state?'退出简洁模式':'简洁模式')+' · Tab';
    $('#tagMenu').hidden=true;layout();
   };
   let feed=null;

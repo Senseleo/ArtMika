@@ -6,8 +6,19 @@ const Quality=(()=>{
  function role(r){return prefs.range.peopleFirst!==false&&(person.test(content(r))||/IP 角色/.test(Subject.label(r)||''))}
  const final=/(?:完整成稿|完稿|定稿|成品图|成品展示|最终稿|最終稿|最终成品|已完成|完成(?:图|圖|版|作品|しました|です|形)|完成絵|完成品|仕上げました|완성작|완성본|완성했|(?:^|[^a-z])(?:finished (?:piece|work|art|illustration)|final (?:illustration|artwork|art|render|piece|version|design)|fully rendered|sketch to final)\b)/i;
  const partial=/(?:未完成|未完稿|尚未画完|没画完|沒畫完|未画完|未上色|还在画|半成品|完成度低|低完成度|草稿|草图|草圖|涂鸦练习|线稿阶段|粗稿|粗略构图|初稿|摸鱼草|草绘|起稿中|绘制中|绘画过程图|画到一半|上色中|画了一半|描きかけ|制作途中|途中経過|下描き|ラフ(?:画|段階|絵|案|スケッチ)|(?:^|[ #\n])ラフ(?:$|[\s#、。])|미완성|그리는 중|작업 ?중|러프(?:스케치)?|(?:^|[^a-z])(?:w\.?i\.?p\.?|work[ -]?in[ -]?progress|not (?:done|finished)|unfinished|drafts?|rough (?:sketch|drawing|draft|pass|layout)|sketch(?:es|dump|book)?|color test|lineart only)(?![a-z]))/i;
+ // Completion checks depend only on the artwork metadata, never on other
+ // moderation preferences. Keep a snapshot so in-place edits also invalidate it.
+ const completed=new WeakMap();
  function unfinished(r){
   if(prefs.range.finishedOnly===false||r.site==='prints')return '';
+  const prior=completed.get(r),tags=r.hashtags||[];
+  if(prior&&prior.title===r.title&&prior.text===r.text&&prior.visual===r.visualTags&&prior.state===r.finishState&&
+     prior.tags.length===tags.length&&prior.tags.every((v,i)=>v===tags[i]))return prior.reason;
+  const reason=checkCompletion(r);
+  completed.set(r,{title:r.title,text:r.text,visual:r.visualTags,state:r.finishState,tags:[...tags],reason});
+  return reason;
+ }
+ function checkCompletion(r){
   const t=content(r).replace(/(?:并非|不是|并不是|不再是|非)(?:草稿|草图|半成品|未完成)|\b(?:not|no longer) (?:a )?(?:sketch|draft|wip)\b/gi,'');
   if(/未完成|还没完成|まだ未完成|没有完成|未完稿|尚未完成|まだ途中|未完の|미완성|\b(?:unfinished|not (?:yet )?(?:finished|done))\b/.test(t))return '疑似未完成 · 作品标注未完成';
   if(final.test(t)||/(?:草稿|草图|线稿|ラフ|sketch).{0,18}(?:成稿|成品|完成稿|完成图|完成まで|final|finished)/.test(t))return '';

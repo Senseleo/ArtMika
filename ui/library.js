@@ -48,6 +48,15 @@ const storeDB = (() => {
     for (const row of list) {
       if (!row || typeof row.id !== 'string' || !row.id) throw Error('作品记录缺少编号');
       delete row.blob;
+      // These 4.1 warnings described absent metadata. Re-evaluate the already
+      // inspected file under the current rules, without removing real AI flags.
+      if(row.status==='ok'&&!row.fileRisk&&!row.pixivAI&&
+         ['未找到创作过程或非 AI 声明','缺少可追溯的画师署名'].includes(row.aiWarning)){
+        const [status,reason,admission]=judge(row);
+        if(status==='ok'&&admission!=='unfiltered'){
+          delete row.aiWarning;row.admission=admission||'';row.reason=reason;
+        }
+      }
       if (!cached(row)) delete row.cacheFile;
       else row.fingerprint ||= row.cacheFile.slice(0, 64);
     }

@@ -14,7 +14,9 @@ const Sessions=(()=>{
   new:['尚未检查','打开','打开平台登录后自动检查']
  };
  const active=new Map(),pending=[],windows=new Set(),known=new Map(),seen=new Map(),notices=new Set();
- const interval=30*60*1000, minute=60000;
+ const interval=30*60*1000, minute=60000, pauseFor=10*minute;
+ const reasons={login:'原站要求登录或验证',verify:'需验证',restricted:'访问受限',limited:'请求频繁'};
+ const pauses=new Map();
  let auto=false,noticeTimer;
  const permitted=site=>loginSites.includes(site);
  const visiblePanel=()=>manager.open&&sheet==='login';
@@ -22,6 +24,26 @@ const Sessions=(()=>{
  const last=site=>known.get(site)||{state:'new',confirmed:'',at:0};
  const stamp=ms=>new Date(ms).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});
  const expired=()=>loginSites.filter(s=>last(s).confirmed==='expired');
+ // An artwork wall is independent of the account state. The guest WebView
+ // and the account WebView for 米画师 never inherit each other's restrictions.
+ const route=(site,shared)=>site==='mihuashi'&&!shared?'mihuashi:guest':site;
+ function pause(site,shared,code,fromCheck=false){
+  if(!permitted(site)||!Object.hasOwn(reasons,code))return;
+  pauses.set(route(site,shared),{code,at:Date.now(),fromCheck});
+  prefs.artPauses=Object.fromEntries(pauses);
+  void savePrefs();paint();
+ }
+ function resume(site,shared){
+  if(!pauses.delete(route(site,shared)))return;
+  prefs.artPauses=Object.fromEntries(pauses);
+  void savePrefs();paint();
+ }
+ function skipReason(site){
+  if(prefs.skipBlocked===false)return '';
+  const rec=pauses.get(route(site,prefs.mhsSession===true));
+  if(!rec||Date.now()-rec.at>=pauseFor||rec.at>Date.now()+minute)return '';
+  return reasons[rec.code]+'，'+stamp(rec.at+pauseFor)+' 后重试';
+ }
  function notice(site){
   notices.add(site);clearTimeout(noticeTimer);
   noticeTimer=setTimeout(()=>{
@@ -37,7 +59,9 @@ const Sessions=(()=>{
   const confirmed=['in','out','expired'].includes(state)?state:prev;
   known.set(site,{state,confirmed,at:Date.now()});
   prefs.siteSessions=Object.fromEntries(known);
-  void savePrefs();
+  if(Object.hasOwn(reasons,state))pause(site,true,state,true);
+  else if(pauses.get(site)?.fromCheck&&['in','out','expired'].includes(state))resume(site,true);
+  else void savePrefs();
   if(state==='expired'&&prev==='in')notice(site);
  }
  function paint(){
@@ -61,8 +85,9 @@ const Sessions=(()=>{
    row.querySelector('.sessionLabel').textContent=loading&&state==='new'?'检查中':label;
    const hint=record.confirmed&&record.confirmed!==state?' · 上次确认'+states[record.confirmed][0]:'';
    const time=record.at?new Date(record.at).toLocaleString('zh-CN',{hour12:false}):'';
-   row.title=reason+hint+(time?' · '+time:'');
-   row.querySelector('.sessionTime').textContent=opened?'关窗后更新':loading?'正在检查':hint?'上次'+states[record.confirmed][0]:record.at?stamp(record.at)+' 检查':'';
+   const skip=skipReason(s);
+   row.title=reason+hint+(time?' · '+time:'')+(skip?' · 自动跳过 · '+skip:'');
+   row.querySelector('.sessionTime').textContent=opened?'关窗后更新':loading?'正在检查':skip?'暂时跳过':hint?'上次'+states[record.confirmed][0]:record.at?stamp(record.at)+' 检查':'';
    const btn=row.querySelector('button');
    btn.textContent=action;
    row.querySelector('.sessionRetry').disabled=opened||loading;
@@ -108,6 +133,7 @@ const Sessions=(()=>{
  }
  function closed(site,verified){
   if(!permitted(site))return;
+  resume(site,true);
   windows.delete(site);
   if(verified==='in'){
    active.get(site)?.controller.abort();
@@ -121,7 +147,14 @@ const Sessions=(()=>{
   }else queue([site],true);
   paint();
  }
- function checkAll(){queue(loginSites)}
+ function retry(sites,first=false){
+  for(const s of sites){
+   resume(s,true);
+   if(s==='mihuashi')resume(s,false);
+  }
+  queue(sites,first);
+ }
+ function checkAll(){retry(loginSites)}
  function background(start=false){
   if(!auto||document.hidden)return;
   if(visiblePanel()){
@@ -149,6 +182,12 @@ const Sessions=(()=>{
       !Number.isFinite(r.at)||r.at<=0||r.at>Date.now()+minute)continue;
    known.set(site,{state:r.state,confirmed:r.confirmed,at:r.at});
   }
+  for(const key of [...loginSites,'mihuashi:guest']){
+   const prior=known.get(key);
+   const rec=prefs.artPauses?.[key]??(!prefs.artPauses&&prior?{code:prior.state,at:prior.at,fromCheck:true}:null);
+   if(rec&&Object.hasOwn(reasons,rec.code)&&Number.isFinite(rec.at)&&rec.at<=Date.now()+minute&&Date.now()-rec.at<pauseFor)
+    pauses.set(key,{code:rec.code,at:rec.at,fromCheck:rec.fromCheck===true});
+  }
   paint();
   if(!auto)return;
   window.chrome.webview.addEventListener('message',e=>{
@@ -170,11 +209,13 @@ const Sessions=(()=>{
   panel.innerHTML='<div class="sessionHead"><b id="sessionSummary"></b><button id="checkLogins" data-act="checkLogins">'+icon('refresh',15)+'<span>刷新状态</span></button></div>'+
    '<div id="loginWarning" role="alert" hidden></div><div class="sessionRows">'+rows+'</div>'+
    '<p id="loginStatus" role="status">仅检查绘迷咖内的登录。Chrome 登录不会同步，请在这里登录一次。</p>'+
+   '<label class="row"><div><b>自动跳过需验证的平台</b><p>遇到验证、登录拦截或访问限制，暂停该平台 10 分钟。可单站复查或只选该站重试。公开内容仍可读取。</p></div><input id="skipBlocked" type="checkbox" '+(prefs.skipBlocked!==false?'checked':'')+'></label>'+
    '<label class="row"><div><b>自动检查已登录的平台</b><p>启动和刷图期间每 30 分钟复查。失效时在绘迷咖内提醒。</p></div><input id="autoSessions" type="checkbox" '+(prefs.autoSessions!==false?'checked':'')+'></label>'+
    '<label class="row"><div><b>米画师使用登录窗口的会话</b><p>关闭后用独立游客窗口刷图，不会退出你的账号。</p></div><input id="mhsSession" type="checkbox" '+(prefs.mhsSession?'checked ':'')+(busy?'disabled':'')+'></label>'+
    '<div class="loginHint">'+icon('shield',18)+'<div><b>登录状态保留在本机</b><p>绘迷咖与日常浏览器分开保存登录。关窗后自动复查。网络、验证或网页变化可能使结果暂时无法确认。</p></div></div>';
+  $('#skipBlocked').onchange=e=>{prefs.skipBlocked=e.target.checked;void savePrefs();paint()};
   paint();
   if(auto)queue(loginSites.filter(s=>Date.now()-last(s).at>=3*minute));
  }
- return {init,draw,opening,closed,checkAll,checkOne:site=>queue([site],true),gate};
+ return {init,draw,opening,closed,checkAll,checkOne:site=>retry([site],true),gate,pause,resume,skipReason};
 })();

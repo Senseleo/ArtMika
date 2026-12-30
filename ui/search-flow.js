@@ -63,7 +63,7 @@ function statsPanel(){
  if(!EXT)return '<div class="box"><b>请双击 ArtMika.exe</b></div>';
  if(!prefs.last)return '<div class="box"><b>还没有平台记录</b><p>点击顶部刷新按钮，或在「找参考」中输入检索词。</p></div>';
  const logs=prefs.log||[],sum=k=>logs.reduce((a,e)=>a+(+e[k]||0),0),label={artist:'画师定向找图',review:'重新筛选',ref:'联网找参考',search:'全平台搜索',daily:'全平台刷新',random:'随机发现',subscriptions:'订阅'}[prefs.lastKind]||'来源刷新';
- return '<div class="box"><b>'+label+' · '+new Set(logs.map(e=>e.site)).size+' 个平台</b><p>读取 '+sum('read')+' 张，入选 '+sum('admitted')+' 张。画风不符 '+sum('excluded')+' 张，其他拦截 '+sum('blocked')+' 张，重复 '+sum('repeated')+' 张，图片或复核失败 '+sum('failed')+' 张。</p><p>不同站点可能出现同图，主界面按文件内容去重。点击下方的来源名可以到原站核对。</p></div>';
+ return '<div class="box"><b>'+label+' · '+new Set(logs.map(e=>e.site)).size+' 个平台</b><p>读取 '+sum('read')+' 张，入选 '+sum('admitted')+' 张。其他偏好未匹配 '+sum('excluded')+' 张，其他拦截 '+sum('blocked')+' 张，重复 '+sum('repeated')+' 张，图片或复核失败 '+sum('failed')+' 张。</p><p>不同站点可能出现同图，主界面按文件内容去重。点击下方的来源名可以到原站核对。</p></div>';
 }
 function renderRound(){
  const el=$('#roundInfo');
@@ -78,7 +78,7 @@ function renderRound(){
  let html='';
  for(const [site,list] of buckets){
   const done=!latestRun||list.every(x=>x.done),failed=list.some(x=>x.error||x.failed),num=kind==='search'&&!latestRun?counts.get(site)||0:list.reduce((a,e)=>a+(e.admitted||0),0),n=list.reduce((a,e)=>a+(e.read||0),0);
-  const label=!done?'读取中':latestRun?(failed&&!n?'受限':'读到 '+n):num?num+' 幅':failed?'受限':n?'未入选':'无结果';
+  const label=list.every(e=>e.skipped)?'已跳过':!done?'读取中':latestRun?(failed&&!n?'受限':'读到 '+n):num?num+' 幅':failed?'受限':n?'未入选':'无结果';
   const details=list.map(x=>x.name+' · '+(x.error||x.note||'读取 '+x.read+' 张')).join('\n');
   html+='<button data-panel="log" class="'+(num?'pass':failed?'fail':'')+'" title="'+esc(details)+'"><i class="mark '+site+'">'+marks[site]+'</i>'+SITES[site].name+' <em>'+esc(label)+'</em></button>';
  }

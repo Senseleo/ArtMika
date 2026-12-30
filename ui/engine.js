@@ -91,8 +91,7 @@ function classifyPost(item,strict){
  if(strict&&(loose?Signals.check(workText).declared:s.risk))return ['risk',loose?'作品明确标记为 AI 生成':s.risk];
  const incomplete=Quality.unfinished(item);
  if(incomplete)return ['draft',incomplete];
- if(strict&&s.repost&&!(item.site==='pinterest'&&origin))return ['unknown','有转载或来源不清的标记'];
- if(strict&&!origin&&(!item.author||!AccountKey.of(item)))return ['unknown','缺少可追溯的画师署名'];
+ if(strict&&s.repost&&!(item.site==='pinterest'&&origin))return ['unknown','有明确的转载标记'];
  if(Subject.photo(item))return ['other','可能是实拍、商品或交易信息'];
  if(/(?:摄影作品|實拍|实拍|实物图|ゲーム画面|screenshot|photography|cosplay|商品链接|抽奖|抽獎|お知らせ|通販開始|配信開始|配信告知|going live|live now|shop update|giveaway|#sponsored)/i.test(workText))return ['other','可能是照片、广告或活动帖'];
  if(!strict)return ['ok','筛选已解除','unfiltered'];
@@ -104,8 +103,8 @@ function classifyPost(item,strict){
  if(s.process)return ['ok','原帖提及草稿、线稿或绘制过程'];
  if(item.claim)return ['ok','本人发帖 · '+item.claim];
  if(loose)return ['ok','pixiv · 未发现明确的 AI 生成标记，未核实创作方式','pixiv'];
- if(extra)return ['ok',extra+' · 有画师署名，未发现 AI 线索','subject'];
- return ['unknown','未找到创作过程或非 AI 声明'];
+ if(extra)return ['ok',extra+' · 未发现 AI 线索','subject'];
+ return ['ok','未发现 AI 生成线索，创作方式未核实','standard'];
 }
 async function readImage(item,signal){
  const res=await Desktop.fetch(item.image,{artwork:item.site==='pixiv'?item.url:'',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:AbortSignal.any([signal,AbortSignal.timeout(17500)])});
@@ -119,10 +118,20 @@ async function readImage(item,signal){
  }
  const mime=res.headers.get('content-type')?.split(';')[0]||'image/jpeg';
  if(!/^image\/(jpg|jpeg|png|webp|avif|gif|bmp)$/i.test(mime))throw Error('未读到支持的图片');
- const blob=new Blob(arr,{type:mime}),bytes=new Uint8Array(await blob.arrayBuffer());
+ // The desktop bridge usually returns a single chunk. Inspect those bytes
+ // directly, avoiding a full Blob readback and allocating no Blob on rejection.
+ const bytes=arr.length===1?arr[0]:new Uint8Array(length);
+ if(arr.length>1){
+  let at=0;
+  for(const chunk of arr){bytes.set(chunk,at);at+=chunk.length}
+  arr.length=0;
+ }
+ signal.throwIfAborted();
  const flag=Signals.metadata(bytes);
  if(flag&&aiFilterOn())return {fileRisk:flag};
  const digest=await crypto.subtle.digest('SHA-256',bytes);
+ signal.throwIfAborted();
+ const blob=new Blob([bytes],{type:mime});
  const fingerprint=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
  return flag?{blob,fingerprint,aiWarning:flag}:{blob,fingerprint};
 }
@@ -155,51 +164,84 @@ function colorsOf(bitmap){
 // must always run on the individual post, even if the same URL is used twice.
 function sharedRead(cache,key,read,limit=24){
  if(!cache)return read();
- if(cache.has(key))return cache.get(key);
- if(cache.size>=limit)cache.delete(cache.keys().next().value);
- const result=read();
- cache.set(key,result);
- return result;
+ if(cache.has(key)){
+  const entry=cache.get(key);
+  cache.delete(key);cache.set(key,entry);
+  return entry.result;
+ }
+ // Never evict another worker's in-flight request while paging through
+ // cached items. At most four workers can hold a pending entry.
+ if(cache.size>=limit)for(const [id,entry] of cache){
+  if(entry.done){cache.delete(id);break}
+ }
+ const entry={done:false,result:null,reusable:false};
+ entry.result=read().then(value=>{
+  entry.done=true;
+  entry.reusable=!!value&&!value.status;
+  return value;
+ },error=>{entry.done=true;throw error});
+ cache.set(key,entry);
+ return entry.result;
 }
 function canRecheckRisk(r){
  if(!aiFilterOn())return true;
  return Scope.relaxed(r)&&!r.fileRisk&&!r.pixivAI&&['含 AI 相关字样，需复核','含生成式创作或疑似 AI 标记','提及生成工具或模型'].includes(r.reason)&&judge(r)[0]==='ok';
 }
 function imageTier(url,width,height){
+ if(Resolution.crop(url)||width===height&&width<=480)return '小图预览';
  if(/\/img-original\/|\/originals\/|\/original\/|[?&]name=orig(?:&|$)|:orig$/i.test(url))return '原图链接';
  if(Math.max(width,height)<=480)return '小图预览';
  return Math.max(width,height)>=1200?'高清图':'可用大图';
 }
 async function bestImage(item,old,model,signal,memo,force=false){
  const list=Resolution.candidates(item);
+ const preview=Resolution.preview(item);
  if(force&&list.length){
   const base=new URL(list[0]);
+  const prioritize=url=>{
+   const at=list.indexOf(url);
+   if(at>=0)list.splice(at,1);
+   list.unshift(url);
+  };
   if(item.site==='artstation'&&(!base.search||/^\?\d+$/.test(base.search))&&/^\/p\/assets\/images\/images\/(?:\d+\/)+(?:4k|large|medium|small|small_square|smaller_square|micro_square)\/[^/]+\.(?:png|jpe?g|webp|gif|avif)$/i.test(base.pathname)){
    base.pathname=base.pathname.replace(/\/(?:4k|large|medium|small|small_square|smaller_square|micro_square)\//,'/original/');
-   if(!list.includes(base.href))list.unshift(base.href);
+   prioritize(base.href);
   }
   if(item.site==='bsky'&&!base.search&&base.hostname==='cdn.bsky.app'&&base.pathname.startsWith('/img/feed_thumbnail/')){
    base.pathname=base.pathname.replace('/img/feed_thumbnail/','/img/feed_fullsize/');
-   if(!list.includes(base.href))list.unshift(base.href);
+   prioritize(base.href);
   }
  }
  const cached=old?.status==='ok'&&!!(old?.blob||old?.cacheFile);
  const priorURL=old?.resolvedImage||old?.image;
  const pixels=cached?(old.width||0)*(old.height||0):0;
  const usable=cached&&(!model||old.vision===model);
+ const short=!!(cached&&(Math.max(old.width,old.height)<=480||Resolution.crop(priorURL)));
+ const sameFile=cached&&(list.includes(priorURL)||preview===priorURL||
+  !!item.image&&item.image===old.image||!!item.thumb&&item.thumb===old.thumb);
  const prior=()=>({blob:old.blob,cacheFile:old.cacheFile,width:old.width,height:old.height,fingerprint:old.fingerprint,
    vision:old.vision,visualTags:old.visualTags,finishState:old.finishState,colorTags:old.colorTags,visualStyle:old.visualStyle,photoScreen:old.photoScreen,aiWarning:old.aiWarning,
-   imageTier:old.imageTier||imageTier(priorURL,old.width,old.height),resolvedImage:priorURL});
- const short=!!(cached&&Math.max(old.width,old.height)<=480);
- if(usable&&!force&&list[0]===priorURL&&!short)return prior();
+   imageTier:short?imageTier(priorURL,old.width,old.height):old.imageTier||imageTier(priorURL,old.width,old.height),
+   previewOnly:old.previewOnly===true||short,resolvedImage:priorURL});
+ // Discovery fetches one uncropped rendition. Keep item.image, thumb,
+ // variants and previewSrc intact for full-quality reads and later retries.
+ if(usable&&!force&&sameFile&&(!short||!preview||priorURL===preview))return prior();
+ if(!force&&preview&&(!cached||short||usable)){
+  const i=list.indexOf(preview);
+  if(i>=0)list.splice(i,1);
+  list.unshift(preview);
+ }
  let failure=null,small=null;
  for(const url of list){
   signal.throwIfAborted();
-  if(usable&&url===priorURL&&!short&&!force)return prior();
+  if(usable&&url===priorURL){
+   if(!force||!short&&!old.previewOnly&&(old.imageTier==='原图链接'||url===list[0]))return prior();
+   continue;
+  }
   try{
    const media=await sharedRead(memo?.images,url,()=>readImage({...item,image:url},signal),8);
    if(media.fileRisk)return media;
-   const info=await sharedRead(memo?.metrics,media.fingerprint+'|'+model,async()=>{
+   const info=await sharedRead(memo?.metrics,media.fingerprint+'|'+model+'|'+aiFilterOn(),async()=>{
     signal.throwIfAborted();
     const bitmap=await createImageBitmap(media.blob);
     try{
@@ -224,9 +266,19 @@ async function bestImage(item,old,model,signal,memo,force=false){
     }finally{bitmap.close()}
    },160);
    if(info.status)return info;
-   if(usable&&pixels>=info.width*info.height&&!(force&&pixels===info.width*info.height&&imageTier(url,info.width,info.height)==='原图链接'&&old.imageTier!=='原图链接')){if(short||force)continue;return prior()}
-   const choice={...media,...info,resolvedImage:url,imageTier:imageTier(url,info.width,info.height)};
-   if(Math.max(info.width,info.height)>480)return choice;
+   const tier=imageTier(url,info.width,info.height),area=info.width*info.height;
+   const original=tier==='原图链接',tiny=tier==='小图预览';
+   const upgrade=force&&pixels===area&&original&&old?.imageTier!=='原图链接'&&old?.fingerprint!==media.fingerprint;
+   if(usable&&pixels>=area&&!upgrade){
+    if(force||short&&url!==preview)continue;
+    return prior();
+   }
+   // A recheck under a different model must not replace a saved HD file
+   // with a lower-resolution result just because the old analysis expired.
+   if(cached&&!usable&&area<pixels)continue;
+   const previewOnly=tiny||!original&&(url===preview||!force&&Math.max(info.width,info.height)<1200);
+   const choice={...media,...info,resolvedImage:url,imageTier:tier,previewOnly};
+   if(!tiny||url===preview&&!force)return choice;
    if(!small||info.width*info.height>small.width*small.height)small=choice;
   }catch(e){
    signal.throwIfAborted();failure=e;
@@ -239,7 +291,7 @@ async function bestImage(item,old,model,signal,memo,force=false){
 }
 async function inspect(item,old,model,signal,memo,force=false){
  if(Scope.relaxed(item))model='';
- const same=item.image===old?.image,cached=!!(old?.blob||old?.cacheFile);
+ const same=item.image===old?.image;
  if(old?.status==='risk'&&old.reason&&same&&!canRecheckRisk(old))item.fileRisk=old.reason;
  const [status,reason,admission]=judge(item);
  const record={...item,status,reason,admission:admission||'',added:old?.added||Date.now(),date:old?.date||item.date,source:item.source};
@@ -248,7 +300,6 @@ async function inspect(item,old,model,signal,memo,force=false){
  if(same&&old?.status==='risk'&&!aiFilterOn())record.aiWarning=old.reason;
  if(!force&&old?.photoScreen===-1&&old.status==='other'&&same)
   return {...record,status:'other',photoScreen:-1,reason:old.reason,fingerprint:old.fingerprint};
- if(!model&&Scope.styleBlock(item)&&!cached)return {...record,status:'style',reason:Scope.styleBlock(item)};
  try{
   const media=await bestImage(item,old,model,signal,memo,force);
   if(media.fileRisk)return {...record,status:'risk',reason:media.fileRisk,fileRisk:media.fileRisk};

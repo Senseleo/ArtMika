@@ -149,7 +149,22 @@ async function fromPage(source,signal) {
  const userSession=source.site==='mihuashi'&&prefs.mhsSession===true;
  const mhs=source.site==='mihuashi',owner=mhs?AccountKey.of({site:'mihuashi',profile:target.href}):'';
  const attempts=mhs||source.site==='pixiv'||source.site==='artstation'?29:17;
- let token,cleaning,signedIn=false,mhsPreview=false;
+ let token,cleaning,signedIn=false,mhsPreview=false,artGate='';
+ // Only an actual navigation error, challenge route or blocked DOM result
+ // can pause a platform. Informational notes and private works never do.
+ function blocked(message){
+  const note=String(message||'').slice(0,220);
+  const code=/429|请求过多|操作频繁|过于频繁|请求频繁/.test(note)?'limited':
+   /限制(?:游客)?访问|访问受限/.test(note)?'restricted':
+   /人机验证|安全验证|验证码|滑块验证|需验证/.test(note)?'verify':
+   /要求登录|完成登录|请先登录|登录后可见|需要登录|需登录/.test(note)?'login':'';
+  if(code&&!/已跳转或|或已跳转|私密|未公开|仅本人/.test(note)){
+   artGate=note;
+   Sessions.pause(source.site,userSession,code);
+  }
+  if(/登录|验证/.test(note))Sessions.gate(source.site,userSession);
+  return Object.assign(Error(note),{artGate});
+ }
  const session=new AbortController();
  const stop=AbortSignal.any([session.signal,AbortSignal.timeout(attempts===29?38500:24000),...(signal?[signal]:[])]);
  // Never reuse the caller's aborted signal to close a hidden source window.
@@ -165,14 +180,21 @@ async function fromPage(source,signal) {
   const pool=new Map(),artists=new Map();
   let note=source.site==='mihuashi'?'米画师页面载入超时':'页面载入超时，请检查登录状态与网络', advances=0,settle=0;
   const discovery=source.discover===true;
+  let navigating=true;
   for(let i=0;i<attempts && pool.size<30;i++){
-   await waitForArtPage(i===0?700:pool.size?800:950,stop);
-   const current=await Desktop.call('status',{token},stop);
-   stop.throwIfAborted();
-   if(current?.error){
-    if(/登录|验证/.test(current.error))Sessions.gate(source.site,userSession);
-    throw Error(String(current.error).slice(0,220));
+   const delay=i===0?700:pool.size?800:950;
+   // Status reads only the local WebView navigation flag. Probe once mid-wait
+   // during navigation, without advancing pages or shortening DOM settle waits.
+   const probe=navigating&&i>0&&i<=4;
+   await waitForArtPage(probe?450:delay,stop);
+   let current=await Desktop.call('status',{token},stop);
+   if(probe&&!current?.error&&(current?.status==='loading'||!current?.url||current.url==='about:blank')){
+    await waitForArtPage(delay-450,stop);
+    current=await Desktop.call('status',{token},stop);
    }
+   stop.throwIfAborted();
+   navigating=current?.status==='loading'||current?.url==='about:blank';
+   if(current?.error)throw blocked(current.error);
    if(!current||!['loading','complete'].includes(current.status))throw Error('来源页面状态异常');
    if(!current.url||current.url==='about:blank'){
     if(i>1&&current.status==='complete')throw Error('来源页面为空，请检查登录状态与网络');
@@ -180,18 +202,23 @@ async function fromPage(source,signal) {
    }
    const u=new URL(current.url);
    if(/\/(?:login|signin|auth|i\/flow|passport|verify|captcha|challenge|checkpoint|security)(?:\/|$)/i.test(u.pathname))
-    throw Error('原站要求登录或验证，请在原站完成后重试');
+    throw blocked('原站要求登录或验证，请在原站完成后重试');
    const preview=mhs&&mhsPreview&&u.origin===target.origin&&!u.username&&!u.password&&/^\/artworks\/[1-9]\d+\/?$/.test(u.pathname);
    if(!preview&&!sameArtPage(source.site,target,u))throw Error('原站发生跳转，请先在原站核对地址');
    if(current.status!=='complete'&&i<4)continue;
    const opts={token,site:source.site,expected:u.href.split('#')[0],advance:mhs?(discovery||!!owner||target.pathname.replace(/\/$/,'')==='/artworks')&&advances<5&&i<attempts-1:discovery&&advances<2&&i<attempts-1,limit:30};
+   navigating=false;
    const data=await Desktop.call('collect',opts,stop);
    stop.throwIfAborted();
    if(!data||!Array.isArray(data.items))throw Error('来源页面未返回作品列表');
    if(userSession&&data.signedIn===true)signedIn=true;
-   if(data.blocked||/登录|验证|受限|频繁/.test(data.note||'')){
-    if(/登录|验证/.test(data.note||''))Sessions.gate(source.site,userSession);
-    note=data.note||'原站访问受限';break;
+   if(data.blocked){
+    note=data.note||'原站访问受限';
+    if(data.note)blocked(note);
+    break;
+   }
+   if(!data.items.length&&/登录|验证|受限|频繁/.test(data.note||'')){
+    note=data.note;break;
    }
    if(source.site==='mihuashi')for(const a of data.artists||[]){
     if(a.profile&&a.id&&artists.size<60&&(!owner||owner===a.profile)){
@@ -240,7 +267,8 @@ async function fromPage(source,signal) {
   stop.throwIfAborted();
   const now=Date.now();
   if(userSession&&!signedIn&&!note)note='未确认米画师登录状态，按常规规则筛选';
-  return {signedIn,artists:[...artists.values()],items:Array.from(pool.values(),(it,i)=>({...it,id:it.url,date:now-i,...(it.site==='mihuashi'?{signedIn}:{}),
+  if(pool.size&&!artGate)Sessions.resume(source.site,userSession);
+  return {signedIn,artGate,artists:[...artists.values()],items:Array.from(pool.values(),(it,i)=>({...it,id:it.url,date:now-i,...(it.site==='mihuashi'?{signedIn}:{}),
     trusted:!discovery&&source.trust===true&&profileMatches(source.url,it.profile,it.site)})),note};
  }finally{
   globalThis.removeEventListener?.('pagehide',leave);

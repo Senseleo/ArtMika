@@ -57,13 +57,17 @@ const PersonalSupply=(()=>{
   if(!enabled.length)return Promise.resolve(idle('请先在范围中选择来源平台'));
   const paused=Object.fromEntries(Discovery.sites.filter(k=>state.paused?.[k]>now&&state.paused[k]<=now+cooldown).map(k=>[k,state.paused[k]]));
   const start=Number.isSafeInteger(state.offset)&&state.offset>=0?state.offset%enabled.length:0;
-  const sites=enabled.slice(start).concat(enabled.slice(0,start)).filter(k=>!paused[k]).slice(0,siteLimit);
-  if(!sites.length)return Promise.resolve(idle('所选平台暂时限制请求，请稍后再试'));
+  const retrySite=manual&&enabled.length===1?enabled[0]:'';
+  // Apply gates before taking three slots or starting the ten-minute timer.
+  // One site remaining after rotation is not an explicit user retry.
+  const sites=enabled.slice(start).concat(enabled.slice(0,start))
+   .filter(k=>!paused[k]&&(k===retrySite||!Sessions.skipReason(k))).slice(0,siteLimit);
+  if(!sites.length)return Promise.resolve(idle('所选平台暂时受限，请稍后再试或到「平台登录」复查'));
   let sources;
   try{sources=Scope.plan('personal','',sites)}
   catch(e){return Promise.resolve(idle(e.message||'请检查已选范围'))}
   if(!sources.length)return Promise.resolve(idle('当前范围没有可用来源'));
-  const job={sources,controller:new AbortController()};
+  const job={sources,retrySite,controller:new AbortController()};
   job.active=()=>flight===job&&!job.controller.signal.aborted&&open();
   flight=job;continueAfter=null;
   // Persist the attempt at launch, so closing/reopening cannot trigger a loop.

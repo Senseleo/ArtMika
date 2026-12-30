@@ -128,7 +128,7 @@ const Taste=(()=>{
    '<div id="preferenceBody" '+(!t.enabled?'hidden':'')+'><h3>更想看什么</h3><div class="rangeTags">'+items.map((v,i)=>'<button data-topic="'+i+'" aria-pressed="'+t.boost.includes(v)+'">'+esc(v)+'</button>').join('')+'</div>'+
    '<label class="preferenceRow"><div><b>参考收藏和参考集</b><p>同时参考你标记的「多看」和「少看」。</p></div><input type="checkbox" id="tasteLearn" '+(t.learn?'checked':'')+'></label>'+
    '<div class="exploreHead"><b>探索新内容</b><output id="exploreValue">'+t.explore+'%</output></div><input id="explore" type="range" min="0" max="100" step="5" value="'+t.explore+'" aria-label="探索新内容的概率"><div class="exploreHead muted"><span>偏向熟悉题材</span><span>更多随机探索</span></div>'+
-   '<div class="learned"><b>已记录 '+t.votes.length+' 条反馈</b><p>'+esc(more.length?'偏好线索 · '+more.map(x=>x[0]).join('、'):'选中作品后，点右侧「多看这类」或「少看这类」。')+'</p></div></div>'+
+   '<div class="learned"><b>已记录 '+t.votes.length+' 条反馈</b><p>'+esc(more.length?'偏好线索 · '+more.map(x=>x[0]).join('、'):'打开作品详情，在「推荐偏好与屏蔽」里调整。')+'</p></div></div>'+
    '<p class="modalMsg">偏好只存于本机。随机发现与找参考不使用个性排序。可在「范围」里添加自定义题材。</p>'+
    '<div class="dialogButtons"><button class="link" id="clearTaste">重置偏好</button><button class="secondary" id="finishTaste">完成</button><button class="primary" id="tryTaste" '+(busy?'disabled':'')+'>现在刷新</button></div>', 'prefsDialog');
   const changed=()=>{savePrefs();render()};

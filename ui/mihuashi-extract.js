@@ -233,12 +233,14 @@ function collectMihuashi(options={}) {
         const choices=node.getAttribute?.(key)||'';
         for(const m of choices.matchAll(/(?:^|,)\s*(\S+)\s+(\d+(?:\.\d+)?)([wx])\s*(?=,|$)/ig)){
           const size=m[3].toLowerCase()==='w'?Number(m[2]):Number(m[2])*width;
-          if(size>width)add(m[1],size);
+          if(size>width||size>=500&&size<=1100)add(m[1],size);
         }
       }
     }
-    const urls=[...sizes].sort((a,b)=>b[1]-a[1]).slice(0,5).map(([url])=>url);
-    return {image:urls.shift()||thumb,variants:urls,thumb};
+    const urls=[...sizes].filter(([,n])=>n>width).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([url])=>url);
+    const previewSrc=[...sizes,[thumb,width]].filter(([,n])=>n>=500&&n<=1100)
+     .sort((a,b)=>Math.abs(a[1]-800)-Math.abs(b[1]-800))[0]?.[0];
+    return {image:urls.shift()||thumb,variants:urls,thumb,...(previewSrc?{previewSrc}:{})};
   }
   // The current public site renders virtual cards with no anchors. An ordinary
   // click on the artwork itself exposes /artworks/<id> and a visible byline.

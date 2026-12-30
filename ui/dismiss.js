@@ -81,7 +81,7 @@ const Dismiss=(()=>{
    option('one',gone?'恢复这张图':'不感兴趣，只隐藏这张',gone?'移除这张图的隐藏记录':'同一帖的这张图和内容完全相同的图片不再出现。','minus')+
    (gone||!person||blocked?'':option('quality','画得不合口味',prefs.taste?.enabled===false?'隐藏此图。开启个性推荐后降低这位画师的排序。':'隐藏此图，降低这位画师的推荐顺序，保留相同题材。','down'))+
    option('artist',blocked?'恢复画师推荐':'不再推荐这位画师',blocked?'解除当前账号的屏蔽':person?'对 '+SITES[r.site].name+' 上的这个账号生效，其他平台不受影响。':'无法确认作品对应的账号，可以只隐藏这张。','mute',!blocked&&!person)+
-   '<p class="modalMsg">只影响绘迷咖里的推荐和检索。收藏与参考集仍保留，可在左侧「隐藏与屏蔽」恢复。</p>','dismissDialog');
+   '<p class="modalMsg">只影响绘迷咖里的推荐和检索。收藏与参考集仍保留，可在「个性化 → 隐藏与屏蔽」恢复。</p>','dismissDialog');
   dialog.querySelectorAll('[data-reason]').forEach(b=>b.onclick=()=>{dialog.close();apply(r,b.dataset.reason)});
  }
  let tab='one',term='';

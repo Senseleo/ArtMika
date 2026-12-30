@@ -28,7 +28,7 @@ const clock=n=>new Date(n).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-
 const day=n=>new Date(n).toLocaleDateString('sv-SE');
 const titleOf=r=>r.title||r.author||'未题名';
 const mutedId=r=>AccountKey.of(r);
-const prefs={boards:[],pure:false,lastKind:'',roundIds:[],tags:{},notes:{},size:210,feeds:[],off:ARTISTS.filter(a=>!a.explicit).map(a=>a.did),stars:[],muted:[],disliked:[],log:[],last:0,success:0,newIds:[],compact:false,prints:true,vision:'',sort:0};
+const prefs={boards:[],pure:false,lastKind:'',roundIds:[],tags:{},notes:{},size:250,feeds:[],off:ARTISTS.filter(a=>!a.explicit).map(a=>a.did),stars:[],muted:[],disliked:[],log:[],last:0,success:0,newIds:[],compact:false,prints:true,vision:'',sort:0};
 let rows=[],page='gallery',chip='all',sheet='feeds',busy=false,shown=[],position=0,objectURLs=new Map(),timer,progress='',controller=null,storageOK=true;
 const nav=$('#nav'),query=$('#query input'),manager=$('#manager'),view=$('#view'),panel=$('#panel'),grid=$('#gallery'),toastEl=$('#toast');
 function toast(msg,ms=3400){
@@ -59,15 +59,14 @@ function hidden(r,keepSaved=false){
  if(Priority.retired(r))return keepSaved&&r.status==='ok'?'':'旧版条目';
  if(!keepSaved&&Priority.blockedOrigin(r))return '已屏蔽米画师来源账号';
  const manual=keepSaved?'':Dismiss.reason(r);if(manual)return manual;
- if(r.site==='prints')return Scope.styleBlock(r);
+ if(r.site==='prints')return '';
  if(r.status!=='ok')return r.reason||'未完成筛选';
  if(keepSaved&&['pixiv','known'].includes(r.admission))return '';
- const draft=Quality.unfinished(r);if(!keepSaved&&draft)return draft;
+ if(!keepSaved){const draft=Quality.unfinished(r);if(draft)return draft}
  if(r.admission&&((['pixiv','known'].includes(r.admission)&&!Scope.relaxed(r))||(r.admission==='subject'&&!Scope.subject(r)))){
   const [status,reason]=judge(r);if(status!=='ok')return reason;
  }
  if(r.trusted&&!prefs.feeds.some(f=>f.id===r.source&&f.trust)){const [status,reason]=judge({...r,trusted:false});if(status!=='ok')return reason}
- const block=Scope.styleBlock(r);if(block)return block;
  if(prefs.vision&&!Scope.relaxed(r)&&r.vision!==prefs.vision)return '尚未通过本机视觉复筛';
  return '';
 }
@@ -75,7 +74,8 @@ function hidden(r,keepSaved=false){
 // for this render only. The next render always reads current preferences.
 function listingScope(){
  const ids=new Set([...subscriptions().map(s=>s.id),...Discovery.sites.map(s=>'discover:'+s)]);
- const favorites=new Map(prefs.stars.map((id,i)=>[id,i]));
+ const favorites=new Map();
+ for(let i=0;i<prefs.stars.length;i++)favorites.set(prefs.stars[i],i);
  const retained=new Set((prefs.boards||[]).flatMap(b=>b.ids)),reasons=new Map();
  function reason(r){
   if(!reasons.has(r))reasons.set(r,hidden(r));
@@ -102,14 +102,7 @@ function listed(refine=false,section=page,unfiltered=false,duplicates=false,skip
  if(refine)pool=pool.filter(r=>(recent?recent.has(r.id):fresh?fresh.has(r.id):chip==='all'||r.site===chip)&&(!sideAuthor||r.author===sideAuthor)&&(skipTags||!tagFilter||TagSearch.match(r,tagFilter)));
  if(section!=='stars')pool=pool.filter(r=>section==='filtered'?reason(r):section==='board'?!hidden(r,true):!reason(r));
  const terms=unfiltered||section!=='stars'||page!=='stars'?[]:query.value.trim().normalize('NFKC').toLowerCase().split(/\s+/).filter(Boolean);
- if(terms.length)pool=pool.filter(r=>{
-   const words=[r.title,r.author,r.style,r.text,r.reason,r.colorTags,r.visualTags,tagsFor(r).join(' '),Vault.lookup(r)?.note||prefs.notes[r.id],SITES[r.site]?.name].join(' ').normalize('NFKC').toLowerCase();
-   return terms.every(q=>{
-    const neg=q.startsWith('-')&&q.length>1,part=neg?q.slice(1):q;
-    const found=part.startsWith('#')&&part.length>1?TagSearch.has(r,part):words.includes(part);
-    return neg?!found:found||(!part.startsWith('#')&&Semantic.hit(r));
-   });
- });
+ if(terms.length)pool=pool.filter(TagSearch.localFilter(terms));
  if(web)return duplicates?pool:distinctArt(pool);
  if(recent)pool.sort((a,b)=>recent.get(a.id)-recent.get(b.id));
  else if(member)pool.sort((a,b)=>member.get(b.id)-member.get(a.id));
@@ -122,7 +115,12 @@ function listed(refine=false,section=page,unfiltered=false,duplicates=false,skip
  }
  else if(prefs.sort===3&&section!=='filtered'&&!Refs.active&&prefs.taste?.enabled!==false)pool=Taste.sorted(pool);
  else pool.sort((a,b)=>(b.date||0)-(a.date||0));
- if(terms.length)pool.sort((a,b)=>Number(Semantic.hit(b))-Number(Semantic.hit(a)));
+ if(terms.length){
+  // Stable partition: the previous order still breaks ties inside each group.
+  const hits=[],others=[];
+  for(const r of pool)(Semantic.hit(r)?hits:others).push(r);
+  pool=hits.concat(others);
+ }
  if(duplicates)return pool;
  return distinctArt(pool);
 }
@@ -152,7 +150,7 @@ function makeTile(r,src,hit){
  const missing=r.site==='local'?'本地图片不可用，请检查收藏盘':'本机缓存缺失，请前往原帖';
  img.addEventListener('error',()=>{if(open.isConnected){open.classList.add('missing');img.hidden=true;open.title=missing}});
  const line=document.createElement('div');line.className='byline';
- line.innerHTML='<div><b title="'+esc(titleOf(r))+'">'+esc(titleOf(r))+'</b><span title="'+esc(r.reason)+'">'+esc((r.author||'未署名')+'  ·  '+r.width+' × '+r.height)+'</span></div>'+(r.site==='local'?'':link(r.url,icon('external',16)));
+ line.innerHTML='<div><b title="'+esc(titleOf(r))+'">'+esc(titleOf(r))+'</b><span title="'+esc(r.reason)+'">'+esc((r.author||'未署名')+'  ·  '+r.width+' × '+r.height+(r.previewOnly?' · 预览':''))+'</span></div>'+(r.site==='local'?'':link(r.url,icon('external',16)));
  const source=line.querySelector('a');if(source){source.title='查看原出处';source.setAttribute('aria-label','查看原出处')}
  const fav=document.createElement('button');fav.className='favorite';fav.innerHTML=icon('heart',17);
  open.title=titleOf(r)+' · '+r.author+' · '+SITES[r.site].name;Refs.decorate(line,r);
@@ -183,14 +181,14 @@ function updateTile(tile,i,ratio,loading,star){
   tile.star=star;fav.classList.toggle('on',star);fav.title=star?'取消收藏':'收藏';
   fav.setAttribute('aria-label',fav.title);fav.setAttribute('aria-pressed',star);
  }
- card.classList.toggle('selected',selected===tile.id);
+
 }
 function layout(scope){
  const prev=galleryLayout,width=grid.clientWidth,pure=!!prefs.pure||document.body.classList.contains('focusMode');
  const cols=Math.max(width<310?1:2,Math.round((width+12)/(prefs.size+12)));
  layoutWidth=width;
  grid.classList.toggle('pure',pure);grid.classList.toggle('records',page==='filtered');
- if(!shown.length){galleryLayout=null;grid.replaceChildren();return}
+ if(!shown.length){galleryLayout=null;if(grid.firstChild)grid.replaceChildren();return}
  if(page==='filtered'){
   if(!scope&&prev?.items===shown)return;
   galleryLayout={items:shown};
@@ -199,11 +197,14 @@ function layout(scope){
  }
  const resizing=!scope&&prev?.items===shown&&prev.tiles;
  if(resizing&&prev.width===width&&prev.cols===cols&&prev.pure===pure&&prev.compact===prefs.compact)return;
- const tiles=new Map(),heights=Array(cols).fill(0),extra=pure?12:Refs.active?79:61;
+ const tiles=new Map(),heights=Array(cols).fill(0),extra=12;
+ const tileWidth=(width-12*(cols-1))/cols;
  const stars=scope?.favorites||new Set(prefs.stars);
  let current=null,moved=!prev||prev.cols!==cols||prev.items.length!==shown.length;
- for(const [i,r] of shown.entries()){
-  const j=heights.indexOf(Math.min(...heights)),ratio=prefs.compact?1:Math.max(.38,Math.min(3,r.width/r.height||1));
+ for(let i=0;i<shown.length;i++){
+  let j=0;
+  for(let k=1;k<cols;k++)if(heights[k]<heights[j])j=k;
+  const r=shown[i],ratio=prefs.compact?1:Math.max(.38,Math.min(3,r.width/r.height||1));
   const key=r.fingerprint||r.id;
   let tile=prev?.tiles?.get(key);
   if(!resizing||!tile){
@@ -214,7 +215,11 @@ function layout(scope){
   tile.column=j;tiles.set(key,tile);
   updateTile(tile,i,ratio,i<cols*2?'eager':'lazy',!!Vault.lookup(r)||stars.has(r.id));
   if(!current&&selected===r.id)current=tile;
-  heights[j]+=(width/cols-13)/ratio+extra;
+  heights[j]+=tileWidth/ratio+extra;
+ }
+ if(current!==prev?.current){
+  prev?.current?.card.classList.remove('selected');
+  current?.card.classList.add('selected');
  }
  galleryLayout={items:shown,tiles,current,width,cols,pure,compact:prefs.compact,refs:Refs.active};
  if(prev?.cols!==cols)grid.style.setProperty('--cols',cols);
@@ -224,7 +229,7 @@ function layout(scope){
   grid.replaceChildren(...stacks);
  }else{
   // Quick's observer only runs on a grid child-list change.
-  const target=grid.querySelector('.quickTarget');
+  const target=prev.current?.card.classList.contains('quickTarget')?prev.current.card:null;
   if(target)target.dataset.workId===selected?Quick.show(+target.dataset.index):Quick.hide();
  }
 }
@@ -248,21 +253,42 @@ function renderAuthors(counts){
  menu.onclick=e=>{const btn=e.target.closest('[data-artist]');if(btn)choose('gallery','all',authors[+btn.dataset.artist])};
  authorMenu={authors,totals,active:sideAuthor};
 }
+// This is a count only. Preserve archived-source and board membership rules
+// without allocating and sorting a second list of all the rejected works.
+function blockedCount({ids,favorites,retained,reason}){
+ const seen=new Set();
+ for(const r of rows){
+  if((ids.has(r.source)||favorites.has(r.id)||retained.has(r.id))&&!Priority.retired(r)&&reason(r))seen.add(r.fingerprint||r.id);
+ }
+ return seen.size;
+}
+const menuHTML=new WeakMap();
+function updateMenu(node,html){
+ if(menuHTML.get(node)===html)return;
+ node.innerHTML=html;menuHTML.set(node,html);
+}
 function render(){
  const scope=listingScope(),every=listed(false,'gallery',true,true,false,scope),all=distinctArt(every);
- const stars=listed(false,'stars',true,false,false,scope),blocked=listed(false,'filtered',true,false,false,scope);
+ // Vault.shelf already deduplicates its result. Its sidebar needs no resort.
+ const favorites=scope.favorites;
+ const onlineStars=favorites.size?rows.filter(r=>favorites.has(r.id)&&(r.status==='ok'||r.site==='prints')).concat(PRINTS.filter(r=>favorites.has(r.id))):[];
+ const stars=Vault.shelf(onlineStars,false),blocked=blockedCount(scope);
  Vault.paint(stars);
- const counts=new Map(),sources=new Map();
+ const counts=new Map(),sources=new Map(),byID=new Map();
  for(const r of every){
+   byID.set(r.id,r);
    if(!counts.has(r.author))counts.set(r.author,new Set());
    counts.get(r.author).add(r.fingerprint||r.id);
    if(!sources.has(r.site))sources.set(r.site,new Set());
    sources.get(r.site).add(r.fingerprint||r.id);
  }
- const byID=new Map(every.map(r=>[r.id,r]));
- const howMany=ids=>distinctArt(ids.map(id=>byID.get(id)).filter(Boolean)).length;
- nav.innerHTML=[['gallery','全部作品',all.length,'big'],['round','上次发现',howMany(prefs.roundIds),'shuffle'],['new','本次新增',howMany(prefs.newIds),'history'],['stars','我的收藏',stars.length,'heart'],['filtered','拦截记录',blocked.length,'shield']].map(([k,name,n,g])=>rowButton(k,name,n,icon(g,17),['new','round'].includes(k)?chip===k:!Refs.active&&!TopSearch.active&&page===k&&chip==='all'&&!sideAuthor)).join('');
- $('#chips').innerHTML=Object.keys(SITES).filter(k=>!SITES[k].archived).filter(k=>k!=='prints'||(prefs.prints&&prefs.range.styles.includes('any'))).map(k=>rowButton(k,SITES[k].name,sources.get(k)?.size||0,'<i class="mark '+k+'">'+marks[k]+'</i>',chip===k,'chip')).join('');
+ const howMany=ids=>{
+  const seen=new Set();
+  for(const id of ids){const r=byID.get(id);if(r)seen.add(r.fingerprint||id)}
+  return seen.size;
+ };
+ updateMenu(nav,[['gallery','全部作品',all.length,'big'],['round','上次发现',howMany(prefs.roundIds),'shuffle'],['new','本次新增',howMany(prefs.newIds),'history'],['stars','我的收藏',stars.length,'heart'],['filtered','拦截记录',blocked,'shield']].map(([k,name,n,g])=>rowButton(k,name,n,icon(g,17),['new','round'].includes(k)?chip===k:!Refs.active&&!TopSearch.active&&page===k&&chip==='all'&&!sideAuthor)).join(''));
+ updateMenu($('#chips'),Object.keys(SITES).filter(k=>!SITES[k].archived).filter(k=>k!=='prints'||(prefs.prints&&prefs.range.styles.includes('any'))).map(k=>rowButton(k,SITES[k].name,sources.get(k)?.size||0,'<i class="mark '+k+'">'+marks[k]+'</i>',chip===k,'chip')).join(''));
  renderAuthors(counts);
  const home=page==='gallery'&&chip==='all'&&!sideAuthor&&!tagFilter&&!TopSearch.active&&!Refs.active;
  shown=Refs.rank(home?all:listed(true,page,false,false,false,scope));TopSearch.sync();
@@ -296,10 +322,12 @@ function render(){
  }
  updateStatus();
  const empty=$('#empty');empty.hidden=!!shown.length;
- const prompt=TopSearch.active?TopSearch.empty():page==='board'&&!tagFilter?['参考集里还没有可见的作品','把图片拖到左侧的参考集，或在作品信息里加入。画风筛选也会影响显示。','全部作品']:Refs.active?[Refs.hint,Refs.explain,'清空筛选']:((page==='stars'&&query.value)||tagFilter)?['没有匹配的作品','换一个标签、画师名或搜索词试试。','清空筛选']:page==='stars'?['还没有收藏','拖入图片或文件夹，也可以点击爱心收藏作品。','全部作品']:page==='filtered'?['暂无拦截记录','刷新后，这里会显示作品的拦截原因。','全部作品']:chip==='round'?['暂无符合当前范围的作品','查看各平台记录，检查登录和画风筛选情况。','各平台记录']:chip==='new'?['本次暂无新作','点击一键刷新，获取已订阅的最新作品。','全部作品']:[prefs.last?'没有匹配当前范围的作品':'从喜欢的画风开始','优先寻找角色和人物插画，按你的范围和偏好筛选新作。','开始刷新'];
+ if(!shown.length){
+ const prompt=TopSearch.active?TopSearch.empty():page==='board'&&!tagFilter?['参考集里还没有可见的作品','把图片拖到左侧的参考集，或在作品信息里加入。','全部作品']:Refs.active?[Refs.hint,Refs.explain,'清空筛选']:((page==='stars'&&query.value)||tagFilter)?['没有匹配的作品','换一个标签、画师名或搜索词试试。','清空筛选']:page==='stars'?['还没有收藏','拖入图片或文件夹，也可以点击爱心收藏作品。','全部作品']:page==='filtered'?['暂无拦截记录','刷新后，这里会显示作品的拦截原因。','全部作品']:chip==='round'?['暂无符合当前范围的作品','查看各平台记录，检查平台登录和可用状态。','各平台记录']:chip==='new'?['本次暂无新作','点击一键刷新，获取已订阅的最新作品。','全部作品']:[prefs.last?'没有匹配当前范围的作品':'从喜欢的画风开始','优先寻找角色和人物插画，按你的范围和偏好筛选新作。','开始刷新'];
  empty.innerHTML='<h2>'+esc(prompt[0])+'</h2><p>'+esc(prompt[1])+'</p><button class="secondary">'+esc(prompt[2])+'</button>';
  empty.querySelector('button').onclick=()=>{if(TopSearch.active){if(prompt[2]==='清除标签'){tagFilter='';render()}else TopSearch.exit();return}if(Refs.active){Refs.reset();return}if(prompt[2]==='开始刷新')refresh();else if(prompt[2]==='各平台记录')openPanel('log');else if(prompt[2]==='清空筛选'){tagFilter='';query.value='';render()}else choose('gallery')};
- if(!shown.length&&!Refs.active&&!TopSearch.active&&page==='gallery'&&chip==='all'&&!tagFilter&&!sideAuthor)welcome(empty);
+ if(!Refs.active&&!TopSearch.active&&page==='gallery'&&chip==='all'&&!tagFilter&&!sideAuthor)welcome(empty);
+ }
  $('#footnote').textContent=!shown.length?'':page==='filtered'?'筛选依据仅供个人整理参考。':shown.every(r=>r.site==='prints')?'经典图册 · 12 幅历史作品随附于本地，点击「一键刷新」读取画师订阅。':'单击快捷操作  ·  双击或空格预览  ·  S 收藏';
  if(!shown.some(r=>r.id===selected))selected=shown[0]?.id||'';
  layout(scope);details();Compare.refresh();
@@ -314,14 +342,18 @@ function selectedIndex(){
 function selectItem(i){
  const r=shown[i];if(!r)return;
  const next=galleryLayout?.tiles?.get(r.fingerprint||r.id);
- if(next){
+ if(next&&next!==galleryLayout.current){
   galleryLayout.current?.card.classList.remove('selected');
   next.card.classList.add('selected');galleryLayout.current=next;
  }
  selected=r.id;details();
 }
+// Reuse the small colour strip when revisiting a picture. Keep no pixel buffers.
+const paletteHTML=new Map();
 function swatches(img){
  if(!img.isConnected||!img.naturalWidth)return;
+ const src=img.currentSrc||img.src;
+ if(paletteHTML.has(src)){$('#palette').innerHTML=paletteHTML.get(src);return}
  const c=document.createElement('canvas');c.width=64;c.height=64;
  const ctx=c.getContext('2d');ctx.drawImage(img,0,0,64,64);
  const bytes=ctx.getImageData(0,0,64,64).data,map=new Map();
@@ -335,26 +367,42 @@ function swatches(img){
   const rgb=[a,b,d].map(x=>Math.round(x/n));if(out.some(t=>Math.hypot(...rgb.map((x,i)=>x-t[i]))<42))continue;
   out.push(rgb);if(out.length>=7)break;
  }
- $('#palette').innerHTML=out.map(rgb=>{const code='#'+rgb.map(n=>n.toString(16).padStart(2,'0')).join('').toUpperCase();return '<button title="复制 '+code+'" data-color="'+code+'" style="background:'+code+'"></button>'}).join('');
+ const html=out.map(rgb=>{const code='#'+rgb.map(n=>n.toString(16).padStart(2,'0')).join('').toUpperCase();return '<button title="复制 '+code+'" data-color="'+code+'" style="background:'+code+'"></button>'}).join('');
+ $('#palette').innerHTML=html;
+ if(src&&src.length<2048){
+  if(paletteHTML.size>=128)paletteHTML.delete(paletteHTML.keys().next().value);
+  paletteHTML.set(src,html);
+ }
 }
 function details(){
+ if(document.body.classList.contains('noInfo'))return;
  const detail=$('#details'),i=selectedIndex(),r=shown[i];
  if(!r||page==='filtered'){detail.innerHTML=emptyInspector();return}
  const star=Vault.marked(r),tags=tagsFor(r),published=r.disk?r.published:r.date;
+ const fold=(name,key,html)=>'<details class="fold" id="'+key+'"'+(document.getElementById(key)?.open?' open':'')+'><summary>'+name+'</summary>'+html+'</details>';
+ if(detail.dataset.work!==r.id){detail.dataset.work=r.id;detail.scrollTop=0}
  const automatic=new Set(IpTags.infer(r)),saved=Vault.lookup(r),manual=new Set((prefs.tags[r.id]||[]).map(TagSearch.key));
  const classes=tags.filter(t=>['原画设计','游戏原画','动作设计','怪物设计','角色设计','机甲设计','卡牌原画'].includes(t));
  const category=classes.filter(t=>!(t==='原画设计'&&classes.includes('游戏原画'))).slice(0,3).join(' · ');
+ const origin=IpTags.source(r);
+ const hints=[...new Set([...(category?category.split(' · '):[]),...Subject.categories(r),r.visualStyle==='jp'?'日系':r.visualStyle==='kr'?'韩系':'',r.visualTags?'画面识别':''].filter(Boolean))].slice(0,3);
  const title=(key,value)=>'<div class="itemInfo"><span>'+key+'</span><div>'+esc(value)+'</div></div>';
  detail.innerHTML='<button id="thumb" title="查看大图"><img alt=""></button><div id="palette"></div>'+
  '<div class="artname"><b>'+esc(titleOf(r))+'</b><button title="'+(star?'取消收藏':'收藏')+'" id="love" class="'+(star?'on':'')+'">'+icon('heart',20)+'</button></div>'+
  '<button class="artistLink">'+icon('person',15)+esc(r.author||'原帖未显示画师')+'</button>'+
- Priority.detail(r)+Vault.actionHTML(r)+
- '<button id="similar">'+icon('search',15)+'以图找参考</button>'+Compare.controls(r)+(r.disk?'':Studio.detail(r)+Dismiss.detail(r))+'<div class="unit"><div class="unitLabel">标签</div><div class="tagList">'+tags.map((t,j)=>'<div class="workTag'+(automatic.has(t)?' auto':'')+'"><button title="'+(automatic.has(t)?'自动标签 · ':'')+'按此标签筛选" data-tag="'+j+'">#'+esc(t)+'</button>'+(saved||manual.has(TagSearch.key(t))?'<button data-delete-tag="'+j+'" aria-label="移除此标签" title="移除此标签">×</button>':'')+'</div>').join('')+'</div><input type="text" id="newTag" placeholder="添加标签，按回车确认" maxlength="32"></div>'+
+ Priority.detail(r)+
+ '<section class="attribution">'+(origin.titles.length?title('作品出处',origin.titles.join(' · ')):'')+
+ (origin.characters.length?title('角色',origin.characters.join(' · ')):'')+
+ title(r.site==='local'?'来源':'发布平台',SITES[r.site].name)+title('识别线索',hints.join(' · ')||(origin.titles.length?'作品名或角色名':Scope.styleLabel(r)))+'</section>'+
+ Vault.actionHTML(r)+
+ '<div class="detailTools"><button id="similar">'+icon('search',15)+'以图找参考</button>'+Compare.controls(r)+(r.disk?'':Studio.detail(r))+'</div>'+
+ (r.disk?'':fold('推荐偏好与屏蔽','feedbackFold',Taste.controls(r)+Dismiss.detail(r)))+
+ '<div class="unit"><div class="unitLabel">标签</div><div class="tagList">'+tags.map((t,j)=>'<div class="workTag'+(automatic.has(t)?' auto':'')+'"><button title="'+(automatic.has(t)?'自动标签 · ':'')+'按此标签筛选" data-tag="'+j+'">#'+esc(t)+'</button>'+(saved||manual.has(TagSearch.key(t))?'<button data-delete-tag="'+j+'" aria-label="移除此标签" title="移除此标签">×</button>':'')+'</div>').join('')+'</div><input type="text" id="newTag" placeholder="添加标签，按回车确认" maxlength="32"></div>'+
  '<div class="unit"><div class="unitLabel">备注</div><textarea placeholder="添加灵感或绘画笔记…" id="notepad" maxlength="1200">'+esc(saved?.note??prefs.notes[r.id]??'')+'</textarea></div>'+
- '<div class="unit">'+title('实际尺寸',r.width+' × '+r.height+' px')+(r.imageTier?title('图像版本',r.imageTier):'')+title('来源',SITES[r.site].name)+title(category||Subject.categories(r).length?'作品分类':'画风线索',category||Scope.styleLabel(r))+(published&&r.site==='bsky'?title('发布',day(published)):'')+(r.added?title(r.disk?'收藏':'收录',day(r.added)):'')+
+ fold('文件与来源','sourceFold','<div class="unit">'+title(r.previewOnly?'预览尺寸':'实际尺寸',r.width+' × '+r.height+' px')+(r.imageTier?title('图像版本',r.previewOnly?'预览图':r.imageTier):'')+(published&&r.site==='bsky'?title('发布',day(published)):'')+(r.added?title(r.disk?'收藏':'收录',day(r.added)):'')+
  (!r.disk&&r.site!=='prints'&&!Priority.retired(r)&&r.url?'<div class="itemInfo"><span>画质</span><button class="link" id="upgradePicture">重新查找原图</button></div>':'')+
  (r.site==='local'?'':'<div class="itemInfo"><span>链接</span>'+link(r.url,'查看原帖 '+icon('external',13),'link')+'</div>')+'</div>'+
- '<div class="unit"><div class="proof">'+icon('shield',16)+'筛选依据</div><p>'+esc(r.reason)+(r.vision&&!Scope.relaxed(r)?' · 已通过本机视觉复筛':'')+'</p></div>';
+ '<div class="unit"><div class="proof">'+icon('shield',16)+'筛选依据</div><p>'+esc(r.reason)+(r.vision&&!Scope.relaxed(r)?' · 已通过本机视觉复筛':'')+'</p></div>');
  Vault.bind(r);
  if($('#upgradePicture'))$('#upgradePicture').onclick=()=>upgradePicture(r);
  const img=$('#thumb img');img.onload=()=>swatches(img);img.src=workURL(r);
@@ -376,8 +424,7 @@ function startUI(){
  nav.onclick=e=>{const b=e.target.closest('button');if(b){const key=b.dataset.page;['new','round'].includes(key)?choose('gallery',key):choose(key)}};
  $('#chips').onclick=e=>{const b=e.target.closest('button');if(b)choose('gallery',b.dataset.chip)};
  $('#leftSide').onclick=()=>document.body.classList.toggle(innerWidth<=870?'showSide':'noSide');
- $('#rightSide').onclick=()=>document.body.classList.toggle(innerWidth<=1080?'showInfo':'noInfo');
- $('#closeInfo').onclick=()=>{document.body.classList.remove('showInfo');if(innerWidth>1080)document.body.classList.add('noInfo')};
+
  $('#sort').onclick=Studio.sortMenu;
  function setCompact(value){
   if(prefs.compact===value)return;
@@ -401,7 +448,7 @@ function startUI(){
   const b=e.target.closest('[data-panel]');if(b)openPanel(b.dataset.panel);
   if(!e.target.closest('#tagMenu,#tags'))$('#tagMenu').hidden=true;
   if(!e.target.closest('#side,#leftSide'))document.body.classList.remove('showSide');
-  if(!e.target.closest('#inspect,#rightSide'))document.body.classList.remove('showInfo');
+
  });
  grid.onclick=e=>{
   const card=e.target.closest('.piece');if(!card||e.target.closest('a'))return;
@@ -412,7 +459,7 @@ function startUI(){
   if(document.querySelector('dialog[open]')||e.defaultPrevented||e.ctrlKey||e.altKey||e.metaKey||e.isComposing)return;
   if(e.target.matches('input,textarea,select,[contenteditable]')){if(e.key==='Escape')e.target.blur();return}
   if(e.key==='/'){e.preventDefault();query.focus();return}
-  if(e.key==='Escape'){$('#tagMenu').hidden=true;document.body.classList.remove('showSide','showInfo');return}
+  if(e.key==='Escape'){$('#tagMenu').hidden=true;document.body.classList.remove('showSide');return}
   if(e.key.toLowerCase()==='t'&&!e.repeat){Studio.togglePure();return}if(e.key==='?'&&!e.repeat){Studio.help();return}if(!shown.length||page==='filtered')return;
   const i=selectedIndex();
   if(e.key===' '||e.key==='Enter'&&!e.target.closest('button,a')){e.preventDefault();openView(i)}
@@ -420,7 +467,12 @@ function startUI(){
   else if(e.key.toLowerCase()==='s'&&!e.repeat)toggleStar(i);
   else if(e.key.startsWith('Arrow')){e.preventDefault();const k=Studio.neighbor(i,e.key);if(k!==i)selectItem(k);galleryLayout?.current?.card.scrollIntoView({block:'nearest'});Quick.show(k)}
  });
- new ResizeObserver(()=>{if(layoutWidth!==grid.clientWidth)layout()}).observe(grid);
+ // Move DOM writes outside ResizeObserver's delivery phase. A new scrollbar
+ // can otherwise cause a second resize while the first one is being delivered.
+ let frame=0;
+ new ResizeObserver(()=>{
+  if(!frame&&layoutWidth!==grid.clientWidth)frame=requestAnimationFrame(()=>{frame=0;if(layoutWidth!==grid.clientWidth)layout()});
+ }).observe(grid);
  render();
  (async()=>{
  let upgraded=false;
@@ -445,6 +497,7 @@ function startUI(){
     await savePrefs();rows=await storeDB.load();
    }
    choose('stars');
+   Workspace.inspect(true);
    const img=$('#thumb img');await img.decode();
    const ok=shown.length===1&&shown[0].id===id&&img.src.includes('/images/')&&img.naturalWidth>0&&$('#notepad').value==='素材笔记'&&prefs.tags[id][0]==='构图'&&!!$('.favorite.on');
    Desktop.call('checked',{phase,ok,width:img.naturalWidth,height:img.naturalHeight}).catch(()=>{});

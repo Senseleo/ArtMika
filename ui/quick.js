@@ -3,7 +3,7 @@
 const Quick=(()=>{
  const scroller=$('#scroll'),rail=document.createElement('div'),pop=document.createElement('section');
  rail.id='quickArt';rail.hidden=true;rail.setAttribute('role','group');rail.setAttribute('aria-label','选中作品快捷操作');
- rail.innerHTML=[['save','download','保存','保存原图 · Ctrl+S'],['star','heart','收藏','收藏 · S'],['tags','tag','标签','编辑标签']].map(([act,g,t,tip])=>
+ rail.innerHTML=[['save','download','保存','保存原图 · Ctrl+S'],['star','heart','收藏','收藏 · S'],['tags','tag','标签','编辑标签'],['info','inspector','详情','作品信息 · I']].map(([act,g,t,tip])=>
   '<button type="button" data-quick="'+act+'" aria-label="'+tip.split(' · ')[0]+'" title="'+tip+'">'+icon(g,18)+'<span>'+t+'</span></button>').join('');
  pop.id='quickTags';pop.hidden=true;pop.setAttribute('aria-label','编辑当前图片的标签');
  pop.innerHTML='<div class="qtHead"><b>作品标签</b><button type="button" title="关闭标签" aria-label="关闭标签">'+icon('close',15)+'</button></div><div class="qtList"></div><div class="qtOptions" aria-label="快捷添加分类"></div>'+
@@ -69,6 +69,7 @@ const Quick=(()=>{
   return position();
  }
  function show(index){
+  if(document.body.classList.contains('inspecting'))return hide();
   const r=shown[index];if(!r||r.id!==selected||document.body.classList.contains('batchMode'))return hide();
   const changed=id!==r.id||rail.hidden;
   if(changed)hide();
@@ -89,6 +90,7 @@ const Quick=(()=>{
   const b=e.target.closest('button'),r=current();
   if(!r)return hide();
   if(!b||job)return;
+  if(b.dataset.quick==='info'){hide();Workspace.inspect(true);return}
   if(b===edit){
    if(!pop.hidden)return closeTags();
    drawTags(r);pop.hidden=false;edit.setAttribute('aria-expanded','true');position();

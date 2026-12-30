@@ -85,16 +85,48 @@ const artViewer = (() => {
     save.setAttribute('aria-pressed', String(marked));
   }
 
+  let request=null,displayURL='',largeFile=null;
+  function stopRequest(){
+    if(request){clearTimeout(request.timer);request.abort();request=null}
+    if(displayURL)URL.revokeObjectURL(displayURL);
+    displayURL='';largeFile=null;
+  }
+  function quality(row,state=''){
+    const label=state||(row.disk?'本地文件':row.imageTier==='原图链接'?'平台原图':Originals.needed(row)?'预览图':row.imageTier||'');
+    const status=[label,row.width&&row.height?row.width+' × '+row.height:'',row.author,SITES[row.site]?.name,row.style,row.reason,row.vision&&'视觉复筛 · '+row.vision].filter(Boolean).join('　·　');
+    $('#artInfo').textContent=$('#artInfo').title=status;
+  }
+  function upgradeView(row){
+    if(!Originals.needed(row)){quality(row);return}
+    const task=request=new AbortController();
+    const active=()=>request===task&&current===row&&view.open&&!task.signal.aborted;
+    quality(row,'预览图 · 正在读取大图');
+    task.timer=setTimeout(async()=>{
+      if(!active())return;
+      let u='';
+      try{
+        const larger=await Originals.obtain(row,task.signal);
+        if(!active())return;
+        if(larger===row||!larger.blob){quality(row,'预览图 · 暂无更大版本');return}
+        u=URL.createObjectURL(larger.blob);
+        const next=new Image();next.src=u;await next.decode();
+        if(!active())return;
+        image.src=displayURL=u;u='';largeFile=larger;quality(larger);
+      }catch(err){
+        if(active())quality(row,err.message==='大图未通过筛选'?'预览图 · 大图未通过筛选':'预览图 · 大图暂不可用');
+      }finally{if(u)URL.revokeObjectURL(u)}
+    },Originals.retained(row)?0:140);
+  }
   function open(i) {
     const r = shown[i];
     if (!r) return;
-    position = i;
+    stopRequest();position = i;
     current = r;
-    $('#saveOriginal').onclick=()=>Vault.save(current);
+    $('#saveOriginal').onclick=()=>Vault.save(current,largeFile);
     $('#traceOriginal').textContent=r.site==='local'?'定位文件':'溯源原图';
     $('#saveOriginal').textContent=r.site==='local'?'另存为':'保存原图';
     $('#saveOriginal').title=$('#saveOriginal').textContent+' · Ctrl+S';
-    $('#traceOriginal').onclick=()=>Vault.trace(current);
+    $('#traceOriginal').onclick=()=>Vault.trace(largeFile||current);
     if (!view.open) {
       view.showModal();
       const note = $('#toast');
@@ -103,10 +135,8 @@ const artViewer = (() => {
     $('#counter').textContent = (i + 1) + ' / ' + shown.length;
     $('#prev').disabled = $('#next').disabled = shown.length < 2;
     $('#artTitle').textContent = titleOf(r);
-    const info = [r.author, SITES[r.site]?.name, r.style, r.reason, r.vision && '视觉复筛 · ' + r.vision].filter(Boolean).join('　·　');
-    $('#artInfo').textContent = $('#artInfo').title = info;
-    image.alt = titleOf(r);
-    image.src = workURL(r);
+     image.alt = titleOf(r);
+    image.src = workURL(r);upgradeView(r);
     starState();
     original.hidden = !/^https:\/\//i.test(r.url || '');
     if (original.hidden) original.removeAttribute('href');
@@ -122,7 +152,7 @@ const artViewer = (() => {
     if (!current) return;
     const i = shown.findIndex(r => r.id === current.id);
     if (i < 0) return;
-    await toggleStar(i);
+    await Vault.star(current,largeFile);
     if (!view.open || !current) return;
     // Update the filtered list before advancing past an item just removed.
     if (page === 'stars') render();
@@ -203,7 +233,7 @@ const artViewer = (() => {
     image.style.transform = '';
     const note = $('#toast');
     if (note && note.parentNode === view) document.body.append(note);
-    image.removeAttribute('src');
+    stopRequest();image.removeAttribute('src');
     render();
     const i = shown.findIndex(r => r.id === current?.id);
     current = drag = null;
