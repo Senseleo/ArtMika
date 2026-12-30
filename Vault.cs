@@ -129,8 +129,14 @@ internal sealed partial class Desk {
                 throw new IOException("原资料异常，未覆盖");
             if(!Catalog.RegularFile(path)) {
                 if(src=="disk")throw new IOException("未找到收藏文件，请检查磁盘");
-                Catalog.Write(path,ReadOriginal(file,src),false);
+                if(src=="import"){
+                    var bytes=Convert.FromBase64String(Field(d,"data"));
+                    ValidateBytes(bytes,file);
+                    Catalog.Write(path,bytes,false);
+                }else Catalog.Write(path,ReadOriginal(file,src),false);
             }else if(!known||src!="disk") ReadOriginal(file,"disk");
+            // Retain a previous card's edits, tags and source even if its image was missing.
+            if(known&&src=="import")return TinyText(card,49152);
             Catalog.Write(card,utf.GetBytes(raw),known);
             return true;
         }

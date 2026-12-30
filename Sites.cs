@@ -140,11 +140,12 @@ internal sealed partial class Desk {
         bar.Controls.Add(siteName);bar.Controls.Add(back);bar.Controls.Add(done);
         var web=new WebView2{Dock=DockStyle.Fill,DefaultBackgroundColor=Ink};
         f.Controls.Add(web);f.Controls.Add(bar);
+        Func<string> status=()=>"";
         logins[site]=f;done.Click+=delegate{f.Close();};
         f.FormClosed+=delegate{
             logins.Remove(site);
             if(!exiting&&!screen.IsDisposed&&screen.CoreWebView2!=null&&screen.CoreWebView2.Source==Home)
-                screen.CoreWebView2.PostWebMessageAsJson(Json().Serialize(new{kind="loginClosed",site}));
+                screen.CoreWebView2.PostWebMessageAsJson(Json().Serialize(new{kind="loginClosed",site,state=status()}));
         };
         f.Show(this);Theme(f);
         try{
@@ -154,6 +155,7 @@ internal sealed partial class Desk {
             if(f.IsDisposed||exiting)return;
             var core=web.CoreWebView2;
             Isolate(core,true);
+            status=WatchLogin(site,core,f,siteName);
             back.Click+=delegate{if(core.CanGoBack)core.GoBack();else core.Navigate(address[1]);};
             core.NavigationStarting+=delegate(object sender,CoreWebView2NavigationStartingEventArgs e){
                 Uri u;
