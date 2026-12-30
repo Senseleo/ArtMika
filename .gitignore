@@ -1,0 +1,12 @@
+dist/
+*.zip
+*.dll
+*.exe
+*.onnx
+*.log
+.vs/
+.env
+Sites/
+Library/
+Gallery/
+Studio/
