@@ -1,9 +1,9 @@
 #requires -Version 7.0
-param([string]$Archive = (Join-Path $PSScriptRoot 'ArtMika-Desktop-4.2.zip'))
+param([string]$Archive = (Join-Path $PSScriptRoot 'ArtMika-Desktop-4.2.4.zip'))
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
-if((Get-FileHash -LiteralPath $Archive -Algorithm SHA256).Hash -ne '42145082B627580F154A06A848F7CE0BCD8347F8DF6A5A883BABC4A05D019397'){
- throw 'Expected original ArtMika-Desktop-4.2.zip from v4.2.0.'
+if((Get-FileHash -LiteralPath $Archive -Algorithm SHA256).Hash -ne '8F3EE99CE4E09932EFA3A229E7FCBB08B4DB334BCD3836A220EF96DA8E839585'){
+ throw 'Expected original ArtMika-Desktop-4.2.4.zip from v4.2.4.'
 }
 $package=Join-Path $PSScriptRoot 'dist/ArtMika'
 $null=New-Item -ItemType Directory -Force -Path $package

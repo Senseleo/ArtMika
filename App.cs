@@ -18,8 +18,8 @@ using Microsoft.Web.WebView2.Core;
 [assembly: AssemblyTitle("绘迷咖")]
 [assembly: AssemblyDescription("画师作品库与跨平台参考检索")]
 [assembly: AssemblyProduct("绘迷咖 ArtMika")]
-[assembly: AssemblyVersion("4.2.0.0")]
-[assembly: AssemblyFileVersion("4.2.0.0")]
+[assembly: AssemblyVersion("4.2.4.0")]
+[assembly: AssemblyFileVersion("4.2.4.0")]
 
 internal static class Program {
     internal static bool Test;
@@ -90,7 +90,7 @@ internal sealed partial class Desk:Form {
     }
     Desk(){
         library=new Catalog(Path.Combine(Program.Profile,"Library"));
-        Text="绘迷咖 ArtMika 4.2  ·  画师作品库";
+        Text="绘迷咖 ArtMika 4.2.4  ·  画师作品库";
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         BackColor=Ink; ForeColor=Color.WhiteSmoke;
         StartPosition=FormStartPosition.CenterScreen;
