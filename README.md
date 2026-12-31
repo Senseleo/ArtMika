@@ -1,15 +1,23 @@
-# 绘迷咖 ArtMika 4.2.4
+# 绘迷咖 ArtMika 4.2.5
 
 Windows x64 画师作品浏览、参考检索与本地收藏工具。
 
-[下载 Windows 版](https://github.com/Senseleo/ArtMika/releases/tag/v4.2.4) · [使用说明](使用说明.txt)
+[下载 Windows 版](https://github.com/Senseleo/ArtMika/releases/tag/v4.2.5) · [使用说明](使用说明.txt)
 
 ## Windows 版
 
-- [完整包](https://github.com/Senseleo/ArtMika/releases/download/v4.2.4/ArtMika-Desktop-4.2.4.zip) 适合首次使用或从早期版本升级。
-- [4.2 / 4.2.1 升级包](https://github.com/Senseleo/ArtMika/releases/download/v4.2.4/ArtMika-Update-4.2.4.zip) 需要已有完整 4.2 或 4.2.1。先退出程序，将包内两个文件覆盖到原程序目录。
+- [完整包](https://github.com/Senseleo/ArtMika/releases/download/v4.2.5/ArtMika-Desktop-4.2.5.zip) 适合首次使用或从早期版本升级。
+- [4.2 / 4.2.1 / 4.2.4 升级包](https://github.com/Senseleo/ArtMika/releases/download/v4.2.5/ArtMika-Update-4.2.5.zip) 需要已有完整 4.2、4.2.1 或 4.2.4。先退出程序，将包内两个文件覆盖到原程序目录。
 
 使用完整包时，解压后运行 `ArtMika.exe`，保留随附的 DLL 和 Vision 文件夹。需要 .NET Framework 4.8 和 Edge WebView2 Runtime。程序未签名。
+
+## 4.2.5 更新
+
+- 优先复查 Bluesky 缓存，筛除日文「写真」、祭典和活动现场摄影。创作日记、杂志刊载与发售宣传按整帖判断，多图帖逐张检查画面。优先画师也要通过图片筛选。
+- 补充健身真人照、冰箱贴、祈愿木牌、实体卡牌和手绘改卡实拍识别。教程封面与同帖原画分别判断，保留没有大字覆盖的画面。
+- 对大面积灰底、细节稀少的像素小稿增加检查，同时对照完整场景和图标素材。自动筛选仍可能误判或漏判。
+- 移除左侧「作品分类」及残留筛选，保留平台、画师、标签、收藏和参考集。
+- 首次升级后，旧预览通过本机复查再逐步显示。请保留 Vision 文件夹。已启用的可选本机视觉复筛也适用于优先画师。
 
 ## 4.2.4 更新
 
@@ -24,7 +32,7 @@ Windows x64 画师作品浏览、参考检索与本地收藏工具。
 - 找人体结构或动作参考时可收录相关速写和练习。默认过滤 R18-G 和强烈血腥内容，关闭 AI 模糊后这层保护仍生效。自动筛选可能误判或漏判。
 - 放宽 pixiv 有出处、千赞或千收藏、约稿和优先画师作品的筛选，加入望月けい。小红书优先参考发布账号，兼顾 Skeb 稿件、约稿与背景练习。ArtStation 支持无署名作品和 3D 渲染。
 - 花瓣默认关闭。手动开启后，花瓣图片不做 AI 模糊或来源追溯，请自行审评。
-- 左栏「画师」下方可按元素、边框、游戏素材、UI 和漫画浏览。漫画也可单独作为刷新题材。
+- 漫画可单独作为刷新题材。
 - 「管理 → 拦截记录」可重新筛选或手动清空。升级时保留历史，清空记录不影响收藏、参考集及手动屏蔽。
 
 ## 功能
@@ -38,7 +46,7 @@ Windows x64 画师作品浏览、参考检索与本地收藏工具。
 
 ## 从源码构建
 
-在 Windows x64 上安装 PowerShell 7，下载本仓库 v4.2.4 的 `ArtMika-Desktop-4.2.4.zip`，原样放在仓库根目录。在根目录运行以下命令。
+在 Windows x64 上安装 PowerShell 7，下载本仓库 v4.2.5 的 `ArtMika-Desktop-4.2.5.zip`，原样放在仓库根目录。在根目录运行以下命令。
 
 ```powershell
 pwsh -NoProfile -File ./build.ps1
