@@ -42,7 +42,11 @@ const Refs=(()=>{
  const more=document.createElement('button');more.id='refLoosen';more.type='button';more.hidden=true;more.textContent='改为任一命中';
  message.after(more);message.setAttribute('role','status');
  mode.setAttribute('aria-label','图片匹配偏好');
- input.placeholder='白发少女 持剑 -背影';
+ input.placeholder='试试「肩部 人体结构」或「挥剑 动作参考 -背影」';
+ for(const term of ['手部结构','挥剑 动作参考']){
+  const btn=document.createElement('button');btn.type='button';btn.textContent=term;hints.append(btn);
+ }
+ const prepare=raw=>typeof ArtFocus==='undefined'?Keywords.prepare(raw):ArtFocus.reference(raw);
  input.title='在词前加减号可排除该词，例如 -背影。词组可用双引号包起来。';
  const intro=()=>online?'只发送检索词，原图留在本机。用空格分词，输入 -背影 可排除背影。':'仅检索本机图库。用空格分词，输入 -背影 可排除背影。';
  function controls(){
@@ -82,9 +86,11 @@ const Refs=(()=>{
    const vec=vectors.get(key(item));
    if(reference&&!vec){unreadable++;continue}
    // The locally estimated palette is a weak hint. Manual terms are positive constraints.
-   const accepted=!hasWords|| (match.value==='all'?result.all:match.value==='any'?!!result.hits.length:automatic||result.related||visualHits.has(item.id));
+   const visual=visualHits.has(item.id)&&!(plan.study&&result.conflict);
+   const accepted=!hasWords|| (match.value==='all'?result.all:match.value==='any'?!!result.hits.length:automatic||result.related||visual);
    if(!accepted){if(result.hits.length)looser++;miss++;continue}
-   const reasons=[];if(visualHits.has(item.id))reasons.push('画面相关');
+   const reasons=[];if(visual)reasons.push('画面相关');
+   if(result.studyHit)reasons.push(plan.study.kind+'参考');
    if(hasWords)reasons.push(result.hits.length+'/'+plan.wanted.length+' 词');
    let imageScore=0;
    if(reference){
@@ -105,7 +111,7 @@ const Refs=(()=>{
   const top=candidates.slice(0,60);
   top.forEach((v,i)=>ranking.set(v.item.id,{...v,rank:i+1}));
   more.hidden=!(looser&&match.value!=='any'&&top.length<8&&!automatic);
-  message.textContent=[online?'本轮联网':'本地图库',refError||('匹配 '+candidates.length+' 幅'+(candidates.length>60?'，展示前 60 幅':'')),
+  message.textContent=[online?'本轮联网':'本地图库',plan.study?plan.study.kind+'参考 · 包含相关练习稿':'',refError||('匹配 '+candidates.length+' 幅'+(candidates.length>60?'，展示前 60 幅':'')),
    reference&&hasWords?'图片 '+Math.round(weight*100)+'%':'',miss?'未命中 '+miss:'',excluded?'排除 '+excluded:'',unreadable?'图片不可用 '+unreadable:''].filter(Boolean).join(' · ');
   return top.map(r=>r.item);
  }
@@ -142,7 +148,7 @@ const Refs=(()=>{
  }
  function edit(){
   if(!executed||searching)return;
-  const updated=Keywords.prepare(input.value);
+  const updated=prepare(input.value);
   // Local exclusions never require a second web query.
   if(!refError&&plan?.network&&plan.network===updated.network)plan=updated;
   else invalidate();
@@ -153,7 +159,7 @@ const Refs=(()=>{
   if(!fetchNew){if(executed&&!searching)render();return}
   if(busy||searching)return toast('正在读取，请先等候或停止');
   ++loadJob;
-  const raw=input.value.trim(),parsed=Keywords.prepare(raw);
+  const raw=input.value.trim(),parsed=prepare(raw);
   if(!raw&&!reference){reset();return}
   if(!reference&&!parsed.wanted.length&&(online||!parsed.blocked.size)){
    invalidate();render();input.focus();return toast('请填写要查找的主体或题材');
@@ -263,7 +269,7 @@ const Refs=(()=>{
   document.addEventListener('paste',e=>{const f=e.clipboardData.files[0];if(f&&page!=='stars'&&!document.querySelector('dialog[open]')){e.preventDefault();files(Array.from(e.clipboardData.files))}});
  }
  init();
- return {get active(){return active},get online(){return online},get filtering(){return executed},contains(id){return round.has(id)},
+ return {get active(){return active},get online(){return online},get filtering(){return executed},get study(){return !automatic&&plan?.study},contains(id){return round.has(id)},
   get explain(){
    if(searching)return online?'只在所选平台检索，参考图留在本机。':'正在比对已收录的作品。';
    if(refError)return '点击重新搜索，或在各平台记录中检查网络与登录状态。';

@@ -22,6 +22,35 @@ const Keywords = (()=>{
 战斗动作|攻撃モーション|combat animation|공격 모션|戰鬥動作|攻击动作|打斗动作|格斗动作|attack animation|combat pose|fight choreography|combat poses|fighting poses
 动态姿势|アクションポーズ|dynamic poses|액션 포즈|動態姿勢|action poses|action pose|dynamic pose|dynamicposes
 动作分解|動作分解|animation breakdown|동작 분석|动作拆解|动作序列|关键姿势|action sequence|key poses|animation keyframes
+美术解剖|美術解剖学|artistic anatomy|미술 해부학|美術解剖|美术人体结构|美術人體結構|人体解剖|人體解剖|艺用解剖|解剖学|anatomy for artists|anatomy study|anatomy studies|figure anatomy
+肌肉结构|筋肉の描き方|muscle anatomy|근육 구조|肌肉|肌群|肌肉走向|筋肉|musculature|muscles
+骨骼结构|骨格|skeletal anatomy|골격 구조|骨骼|骨架|骨格図|skeleton|skeletal structure
+头部结构|頭部の描き方|head construction|두상 구조|头骨|頭蓋骨|頭部構造|head anatomy|skull study
+背部结构|背中の描き方|back anatomy|등 근육|背部肌肉|背肌|背部|back muscles
+腰部结构|腰の描き方|waist anatomy|허리 구조|腰部肌肉|腰部|waist study
+肩部|肩の描き方|shoulder anatomy|어깨 구조|肩颈|肩膀|肩胛骨|肩部结构|shoulders|scapula
+胸腔|胸郭|rib cage|흉곽|胸廓|ribcage
+骨盆|骨盤|pelvis|골반|髋部|髋关节|股関節|hip anatomy
+手臂|腕の描き方|arm anatomy|팔 구조|手臂结构|前臂|上臂|小臂|胳膊|arm study|forearm|upper arm
+腿部|脚の描き方|leg anatomy|다리 구조|腿部结构|大腿|小腿|膝盖|膝关节|leg study|leg muscles
+手势|手のポーズ|hand poses|손 포즈|手势参考|手部动作|hand pose|hand gestures
+手指|指の描き方|finger anatomy|손가락 구조|手指结构|fingers|finger study
+握拳|握り拳|clenched fist|주먹 쥐기|握拳手势|拳头|握りこぶし|fist drawing
+动作参考|ポーズ集|pose reference|포즈 자료|動作參考|姿势参考|姿态参考|动态参考|姿勢參考|ポーズ資料|pose references|action reference|pose study|pose studies|pose sheet|posing reference
+飞踢|飛び蹴り|jump kick|날아차기|踢腿|踢击|踢击动作|蹴り|kicking|flying kick|high kick
+出拳|パンチ|punching|펀치|挥拳|拳击动作|打拳|punch|punch pose
+下蹲|しゃがむ|crouching|쪼그리기|蹲姿|蹲下|squatting|crouch
+弯腰|前屈み|bending forward|허리 굽히기|俯身|前倾|bending over
+转身|振り返り|turning pose|돌아서기|扭转|躯干扭转|转体|ひねり|twisting torso|body twist
+阿米娅|アーミヤ|Amiya|아미야|阿米婭
+凯尔希|ケルシー|Kal'tsit|켈시|凱爾希
+雷电将军|雷電将軍|Raiden Shogun|라이덴 쇼군|雷電將軍
+芙宁娜|フリーナ|Furina|푸리나|芙寧娜
+纳西妲|ナヒーダ|Nahida|나히다|納西妲
+胡桃|胡桃|Hu Tao|호두
+甘雨|甘雨|Ganyu|감우
+星见雅|星見雅|Hoshimi Miyabi|호시미 미야비|星見雅
+雾雨魔理沙|霧雨魔理沙|Marisa Kirisame|키리사메 마리사|魔理沙|Kirisame Marisa
 怪物设计|モンスターデザイン|monster design|몬스터 디자인|怪物設計|怪兽设计|怪獸設計|怪物设定|魔物设计|生物设计|クリーチャーデザイン|creature design|monsterdesign|creaturedesign|몬스터디자인|크리처 디자인|크리처디자인
 卡牌原画|カードイラスト|card art|카드 일러스트|卡牌原畫|卡牌插画|卡牌插畫|卡图|卡圖|卡绘|卡繪|カードアート|trading card art|tcg art|card illustration|cardart|tcgart|카드일러스트
 机甲设计|メカデザイン|mecha design|메카 디자인|機甲設計|机甲设定|机械设计|メカニックデザイン|mech design|mechadesign|mechdesign|메카디자인
@@ -180,8 +209,8 @@ const Keywords = (()=>{
 人体|人體|人体デッサン|figure drawing|human figure|인체 드로잉|anatomy|人体结构|人体構造|인체 구조
 人体动态|人體動態|gesture drawing|ポーズ練習|인체 포즈
 躯干|胴体|torso|軀幹|몸통
-手部|手の描き方|hand drawing|手部结构|손 그리기
-足部|足の描き方|foot drawing|脚部结构|발 그리기
+手部|手の描き方|hand drawing|手部结构|손 그리기|手部练习|手掌|hand anatomy|hand studies|hand study|hands study|hand sketches
+足部|足の描き方|foot drawing|脚部结构|발 그리기|脚部|足部结构|foot study|foot anatomy|feet study
 线稿|草稿|速写|線画|ラフ|sketch|lineart
 全身|全身像|전신|full body|full-body|fullbody
 半身|上半身|バストアップ|반신|half body|bust
@@ -284,8 +313,9 @@ const Keywords = (()=>{
   const score=plan.total?got/plan.total:0;
   // A generic style such as “anime” cannot stand in for a requested subject.
   const conflict=plan.checkFor.some(group=>!group.some(t=>hits.includes(t.label))&&group.some(t=>test(text,t.checks)));
-  const related=!conflict&&score>=.45&&(!plan.specific||strong>plan.specific/2);
-  return {score,hits,all:!!hits.length&&hits.length===plan.wanted.length,related,excluded:''};
+  const studyHit=!!plan.study&&ArtFocus.studyMatch(plan.study,hits,text);
+  const related=!conflict&&(studyHit||score>=.45&&(!plan.specific||strong>plan.specific/2));
+  return {score:studyHit?Math.max(score,.46):score,hits,all:!!hits.length&&hits.length===plan.wanted.length,related,excluded:'',conflict,studyHit};
  }
  return Object.freeze({prepare,score,subjects});
 })();

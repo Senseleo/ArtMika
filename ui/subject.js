@@ -55,18 +55,31 @@ const Subject=(()=>{
  // explicit snapshot language here. Vague daily captions need the image.
  const snapshots=/自拍|对镜拍|對鏡拍|生活照|日常随拍|日常隨拍|随手拍照|隨手拍照|手机随拍|手機隨拍|自撮り|自撮写真|日常写真|セルフィー|셀카|일상사진|\b(?:selfies?|photo dump|daily snapshots?|outfit photos?|gym check[ -]?in)\b/;
  const drawn=/画了|畫了|手[绘繪]|[绘繪][画畫制]|插[画畫图圖]|[线線]稿|速写|速寫|原[画畫]|设定图|設計圖|角色设计|人体结构|素描|漫画|漫畫|描[いきく]|イラスト|絵を|일러스트|그렸|\b(?:illustrations?|drawings?|paintings?|painted|drew|drawn|sketch(?:es)?|concept art|fan ?art|figure study|character design)\b/;
+ // An in-engine screenshot is a common way to show a 3D work on ArtStation.
+ // Only exempt that term with rendering evidence, retaining photo and ad checks.
+ const render=/3d(?:模型|建模|渲染|场景|角色|作品)|三维|三維|渲染|建模|レンダリング|モデリング|\b(?:3d|cgi|renders?|rendering|blender|zbrush|maya|marmoset|substance painter|ue[45]|unreal engine|in[- ]engine|game[- ]?ready|turntable|wireframe|sculpt(?:ure|ing)?)\b/i;
+ function cameraText(item,text){
+  return item.site==='artstation'&&render.test(text)?
+    text.replace(/游戏截图|遊戲截圖|游戏画面截取|ゲーム画面|screenshots?/gi,' '):text;
+ }
+ function postBlocked(item,text){
+  return /(?:摄影作品|實拍|实拍|实物图|ゲーム画面|screenshot|photography|cosplay|商品链接|抽奖|抽獎|お知らせ|通販開始|配信開始|配信告知|going live|live now|shop update|giveaway|#sponsored)/i.test(cameraText(item,text));
+ }
+ const comic=/漫[画畫](?![风風絵家式])|[条條短四]漫|[4四]格(?:漫|小[剧劇][场場])|[4四]コマ|マンガ(?!風|絵|家)|まんが|コミック|만화|웹툰|\b(?:web[ -]?comics?|comics?|manga|webtoons?|manhwa|manhua)\b(?![ -](?:style|inspired|con|artist)\b)/;
  function assess(item){
   if(!item||typeof item!=='object')return {photo:false,label:''};
-  const parts=[item.title,item.text,item.description,item.caption,item.hashtags,item.tags,item.visualTags,item.visualStyle];
+  const parts=[item.title,item.text,item.description,item.caption,item.hashtags,item.tags,item.visualTags,item.visualStyle,item.site,item.illustType];
   const prior=cache.get(item);
   if(prior&&parts.every((s,i)=>s===prior.parts[i]))return prior.result;
-  const text=normalize(parts.slice(0,-1).map(flat).join('\n'));
-  const isPhoto=product.test(text)||camera.test(text)||(snapshots.test(text)&&!drawn.test(text));
+  const text=normalize(parts.slice(0,7).map(flat).join('\n'));
+  const isPhoto=product.test(text)||camera.test(cameraText(item,text))||(snapshots.test(text)&&!drawn.test(text));
   let label='',categories=[];
   if(!isPhoto){
    const card=cards.test(text),robot=mecha.test(text)||/(?:^|[^\p{L}])高[达達](?![\p{L}\p{N}])/u.test(text);
    const monster=!unrelated.test(text)&&beasts.test(text);
    categories=classify(text,monster,robot,card);
+   if(item.site==='pixiv'&&Number(item.illustType)===1||comic.test(text))categories.push('漫画');
+   if(item.site==='artstation'&&render.test(text))categories.push('3D 渲染');
    if(/人体(?:解剖|结构|肌肉|比例|动态|速写|知识)|解剖(?:图|学|绘画)|美术人体|anatomy (?:study|drawing|diagram|for artists)|figure drawing|gesture drawing|筋肉の描き方|人体の描き方/i.test(text)){categories.push('人体结构');label='人体结构'}
    else if(card)label='卡牌原画';
    else if(robot)label='机甲设计';
@@ -76,11 +89,13 @@ const Subject=(()=>{
    else if(categories.includes('游戏原画'))label='游戏原画';
    else if(series.test(text))label='IP 角色与同人';
    else if(categories.includes('原画设计'))label='原画设计';
+   else if(categories.includes('漫画'))label='漫画';
+   else if(categories.includes('3D 渲染'))label='3D 渲染';
    else if(anime.test(text.replace(/(?:并非|非|不是|不属[于於])二次元|(?:not|non)[ -]?(?:anime|manga)/g,''))||['anime','jp','kr'].includes(item.visualStyle))label='二次元创作';
   }
   const result={photo:isPhoto,label,categories:Object.freeze(categories)};
   cache.set(item,{parts,result});
   return result;
  }
- return Object.freeze({photo:item=>assess(item).photo,label:item=>assess(item).label,categories:item=>assess(item).categories||[]});
+ return Object.freeze({postBlocked,photo:item=>assess(item).photo,label:item=>assess(item).label,categories:item=>assess(item).categories||[]});
 })();

@@ -1,6 +1,7 @@
 'use strict';
 const Discovery=(()=>{
  const sites=['pixiv','xiaohongshu','x','bsky','mihuashi','artstation','pinterest','huaban'];
+ const searchSites=()=>sites.filter(k=>k!=='huaban'||(typeof prefs!=='undefined'&&prefs.range?.huabanConsent===true&&prefs.range.sites.includes(k)));
  const topics=[
   {zh:'游戏插画',ja:'ゲームイラスト',en:'game illustration'},
   {zh:'角色设计',ja:'キャラクターデザイン',en:'character design'},
@@ -20,11 +21,16 @@ const Discovery=(()=>{
   {zh:'人物肖像',ja:'ポートレートイラスト',en:'portrait illustration',ko:'인물화'},
   {zh:'游戏原画',ja:'ゲーム原画',en:'game concept art',ko:'게임 원화'},
   {zh:'原画设计',ja:'コンセプトアート',en:'concept art',ko:'컨셉 아트'},
-  {zh:'动作设计',ja:'アクション作画',en:'action design',ko:'액션 디자인'}
+  {zh:'动作设计',ja:'アクション作画',en:'action design',ko:'액션 디자인'},
+  {zh:'漫画',ja:'漫画',en:'manga',ko:'만화'}
  ];
  // Translate a small art vocabulary locally. Keep unknown names, hashtags and
  // quoted expressions intact, and never send a prompt to a translation service.
  const vocabulary=`
+漫画|漫画|manga|漫畫|コミック|マンガ|comics|만화
+游戏素材|ゲーム素材|game assets|遊戲素材
+边框|飾り枠|decorative frame|邊框
+界面设计|UIデザイン|UI design|介面設計
 人体结构|人体構造|anatomy|人体結構|인체 구조
 人体动态|ポーズ練習|gesture drawing|人體動態|인체 포즈
 人体|人体デッサン|figure drawing|人體|human figure|인체 드로잉
@@ -207,11 +213,11 @@ const Discovery=(()=>{
  };
  // Tag-oriented sites AND multiple query terms. For each theme use one
  // native tag; the selected visual style is reviewed separately after search.
- const jpTags=['ゲームイラスト','キャラクターデザイン','背景美術','イラスト','ドット絵','ゴシック','構図','ポーズ練習','イラストメイキング','風景イラスト','モンスターデザイン','カードイラスト','メカデザイン','人物イラスト','立ち絵','ポートレートイラスト','ゲーム原画','コンセプトアート','アクション作画'];
- const krTags=['게임일러스트','캐릭터디자인','배경미술','일러스트','픽셀아트','고딕','구도','크로키','그림과정','배경원화','몬스터디자인','카드일러스트','메카디자인','인물일러스트','캐릭터전신','인물화','게임원화','컨셉아트','액션디자인'];
- const bskyTags=['gameart','characterdesign','背景美術','animeart','pixelart','gothicart','composition','gesturedrawing','イラストメイキング','風景イラスト','creaturedesign','cardart','mechadesign','characterart','fullbodyart','portraitart','gameconceptart','conceptart','actiondesign'];
+ const jpTags=['ゲームイラスト','キャラクターデザイン','背景美術','イラスト','ドット絵','ゴシック','構図','ポーズ練習','イラストメイキング','風景イラスト','モンスターデザイン','カードイラスト','メカデザイン','人物イラスト','立ち絵','ポートレートイラスト','ゲーム原画','コンセプトアート','アクション作画','漫画'];
+ const krTags=['게임일러스트','캐릭터디자인','배경미술','일러스트','픽셀아트','고딕','구도','크로키','그림과정','배경원화','몬스터디자인','카드일러스트','메카디자인','인물일러스트','캐릭터전신','인물화','게임원화','컨셉아트','액션디자인','만화'];
+ const bskyTags=['gameart','characterdesign','背景美術','animeart','pixelart','gothicart','composition','gesturedrawing','イラストメイキング','風景イラスト','creaturedesign','cardart','mechadesign','characterart','fullbodyart','portraitart','gameconceptart','conceptart','actiondesign','manga'];
  const krTerms=new Map(Object.entries({
-  '人体':'인체 드로잉','人体动态':'인체 포즈','人体结构':'인체 구조','躯干':'몸통','手部':'손 그리기','足部':'발 그리기',
+  '漫画':'만화','人体':'인체 드로잉','人体动态':'인체 포즈','人体结构':'인체 구조','躯干':'몸통','手部':'손 그리기','足部':'발 그리기',
   '白发':'백발','长发':'장발','银发':'은발','黑发':'흑발','月夜':'달밤','蓝色':'파란색','夜景':'야경','暖色':'따뜻한 색감','红色':'빨간색','雪景':'설경','猫咪':'고양이','花':'꽃','制服':'교복','盔甲':'갑옷','全身':'전신','半身':'반신','女骑士':'여기사','侧脸':'옆모습',
   '持剑':'검을 든','持刀':'칼을 든','挥剑':'검 휘두르기','拔剑':'발검','拔刀':'발도','双刀':'쌍검','长剑':'장검','长枪':'장창','弓箭':'활과 화살','大剑':'대검','剑士':'검사','武士':'무사','重甲':'중갑','姿势':'포즈','动作':'액션',
   '跳跃':'점프','奔跑':'달리기','回头':'돌아보기','站姿':'서 있는 포즈','坐姿':'앉은 포즈','斗篷':'망토','裙摆':'치맛자락','翅膀':'날개','礼服':'드레스','女仆':'메이드',
@@ -249,12 +255,13 @@ const Discovery=(()=>{
   const country=korean?'Korean':'Japanese';
   return [new RegExp('\\b'+country+'\\b','i').test(text)?'':country,/\banime\b/i.test(text)?'':'anime',text].filter(Boolean).join(' ');
  }
- function sources(enabled=sites,prompt='',topicIndex=0,style='jp',literal=false){
+ function sources(enabled=searchSites(),prompt='',topicIndex=0,style='jp',literal=false,namedTerms=null){
   const n=Number.isFinite(topicIndex)?Math.trunc(topicIndex):0,index=(n%topics.length+topics.length)%topics.length,topic=topics[index];
   const input=String(prompt??'');
   const raw=(input.toWellFormed?.()??input).normalize('NFKC').replace(/\s+/g,' ').trim();
   const searchText=raw.replace(/(游[戏戯]王|遊[戲戯]王)\s*(?:那种|那样|那类|风格)?的?\s*([龙龍竜])(?=$|[\s，,。]|插画|原画|设计)/g,'$1 $2 ');
-  const terms=raw?{zh:translate(searchText,'zh'),en:translate(searchText,'en'),ja:translate(searchText,'ja'),ko:translate(searchText,'ko')}:{...topic,ko:topic.ko||krTags[index]};
+  // Treat explicit names as units. E.g. the character 雪月花 is not three scene terms.
+  const terms=namedTerms||(raw?{zh:translate(searchText,'zh'),en:translate(searchText,'en'),ja:translate(searchText,'ja'),ko:translate(searchText,'ko')}:{...topic,ko:topic.ko||krTags[index]});
   // Do not narrow an explicit subject to a region. Results are still reviewed by Scope.
   const specific=raw?Array.from(raw.matchAll(pattern)).some(m=>subjects.has(variants.get(m[0].toLowerCase())))||
    (typeof Subject!=='undefined'&&/(?:IP|怪物|卡牌|机甲|龙|原画|动作设计)/i.test(Subject.label({title:raw}))):index>=10&&index<=12||index>=16;
@@ -262,7 +269,7 @@ const Discovery=(()=>{
    const lang=site==='pinterest'?'en':'zh';
    const external=!Object.hasOwn(urls,site);
    const term=['bsky','x','pixiv'].includes(site)?compactTerm(site,style,index,terms,!!raw):
-    external?ExtraSites.termFor(site,terms):specific||literal?terms[lang]:withStyle(terms[lang],lang,style);
+    external?ExtraSites.termFor(site,terms):site==='huaban'||specific||literal?terms[lang]:withStyle(terms[lang],lang,style);
    const pathSite=site==='pixiv';
    // A slash in a prompt must not create an extra route component.
    const safeTerm=pathSite?term.replace(/[/\\]+/g,' ').replace(/\s+/g,' ').trim():term;
@@ -341,5 +348,5 @@ const Discovery=(()=>{
   if(!items.length)note='本次搜索未找到可公开查看的原创图片';
   return {items,note};
  }
- return Object.freeze({translate,sites,topics,sources,searchBsky});
+ return Object.freeze({translate,sites,searchSites,topics,sources,searchBsky});
 })();

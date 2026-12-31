@@ -12,15 +12,21 @@
 body .aiSwitch[aria-checked=false]{border-color:#925845!important;color:#ffd5c6!important;background:#522e265c!important}
 .aiSwitch:hover{filter:brightness(1.22)}
 body:not(.focusMode) #aiFocus,body.vaultMode .aiSwitch{display:none!important}
-#aiConfirm{box-sizing:border-box;width:400px;max-width:92vw;border:1px solid #435063;border-radius:9px;padding:23px 24px;background:#20262e;color:#f2f6fc;box-shadow:0 16px 65px #0008}
-#aiConfirm::backdrop{background:#040912a8;backdrop-filter:blur(4px)}
-#aiConfirm .aiSymbol{display:flex;gap:6px;align-items:center;color:#8cc9fa;font-size:12px}
-#aiConfirm h2{margin:14px 0 12px;font-size:19px;font-weight:600}
-#aiConfirm p{font-size:13px;line-height:1.75;margin:8px 0;color:#c1cbd8}
-#aiConfirm .aiConfirmActions{display:flex;justify-content:flex-end;gap:10px;margin-top:23px}
-#aiConfirm button{background:#39424f;color:#f7faff;font-size:13px;border-radius:5px;padding:8px 15px}
-#aiConfirm button[value=off]{background:#963e30}
-#aiConfirm button:hover{filter:brightness(1.2)}
+:is(#aiConfirm,#checkAction){box-sizing:border-box;width:400px;max-width:92vw;border:1px solid #435063;border-radius:9px;padding:23px 24px;background:#20262e;color:#f2f6fc;box-shadow:0 16px 65px #0008}
+:is(#aiConfirm,#checkAction)::backdrop{background:#040912a8;backdrop-filter:blur(4px)}
+:is(#aiConfirm,#checkAction) .aiSymbol{display:flex;gap:6px;align-items:center;color:#8cc9fa;font-size:12px}
+:is(#aiConfirm,#checkAction) h2{margin:14px 0 12px;font-size:19px;font-weight:600}
+:is(#aiConfirm,#checkAction) p{font-size:13px;line-height:1.75;margin:8px 0;color:#c1cbd8}
+:is(#aiConfirm,#checkAction) .aiConfirmActions{display:flex;justify-content:flex-end;gap:10px;margin-top:23px}
+:is(#aiConfirm,#checkAction) button{background:#39424f;color:#f7faff;font-size:13px;border-radius:5px;padding:8px 15px}
+:is(#aiConfirm,#checkAction) button[value=off]{background:#963e30}
+.picture .manualReview{position:absolute;top:7px;left:7px;background:#101925d9;color:#f1f6fc;padding:4px 7px;border:1px solid #9eb7cf50;line-height:14px;pointer-events:none;font-size:11px;border-radius:4px}
+#notice #clearBlocked{color:#f3b1a6;white-space:nowrap;padding:3px 7px}
+#notice>span{flex:1}
+#notice button:disabled{opacity:.5;cursor:default}
+#checkAction #checkAccept{background:#225b91}
+#panel .uncheckedSource{color:#f3b1a6}
+:is(#aiConfirm,#checkAction) button:hover{filter:brightness(1.2)}
 @media(max-width:1440px){header #vSwitch button{padding:0 7px}header #query{min-width:85px}header #headline{max-width:80px}}
 @media(max-width:1340px){header #headline,header #total{display:none}header #query input{width:115px}}
 @media(max-width:1100px){#vSwitch button svg,.aiSwitch b{display:none}#toolbar #aiGallery,#actions #aiView{gap:4px;padding:0 4px}}

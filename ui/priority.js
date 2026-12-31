@@ -91,7 +91,7 @@ const Priority=(()=>{
   for(const v of raw||[]){
    try{
     const u=new URL(v),site=siteOf(u.hostname);
-    if(!site||site==='mihuashi'||!Discovery.sites.includes(site))continue;
+    if(!site||site==='mihuashi'||site==='huaban'||!Discovery.sites.includes(site))continue;
     const id=canon(site,v);
     if(id&&!muted(site,id))output.add(id);
    }catch{}
@@ -172,7 +172,7 @@ const Priority=(()=>{
    const urls={x:'https://x.com/search?q='+query+'&f=media',
     xiaohongshu:'https://www.xiaohongshu.com/search_result?keyword='+query,
     bsky:'https://bsky.app/search?q='+query,artstation:'https://www.artstation.com/search?query='+query,
-    pinterest:'https://www.pinterest.com/search/pins/?q='+query,huaban:'https://huaban.com/search?q='+query};
+    pinterest:'https://www.pinterest.com/search/pins/?q='+query};
    for(const site of Object.keys(urls).filter(k=>sites.includes(k)).slice(0,focus?4:2)){
     fuzzy.set(urls[site],{site,url:urls[site],term:a.name,discover:true,matchName:a.name,mhsFrom:a.profile,id:'discover:'+site,name:'同名待核对 · '+a.name+' · '+SITES[site].name});
    }
@@ -220,7 +220,7 @@ const Priority=(()=>{
   for(const id of ids){
    const r=byId.get(id);
    const base=(fresh.has(id)?8:0)+(Quality.role(r)?4:0)+(known(r)?2:r.mhsFrom?1:0);
-   const tie=Scope.styleBias(r)*2+(AccountKey.of(r)?1:0);
+   const tie=Scope.styleBias(r)*2+(AccountKey.of(r)?1:0)+(Scope.popularPixiv(r)?2:0);
    scores.set(id,(base*8+mhsScore(r))*8+tie);
   }
   return ids.sort((a,b)=>scores.get(b)-scores.get(a));
@@ -236,6 +236,7 @@ const Priority=(()=>{
     '<button type="button" class="link" data-follow="'+esc(a.profile)+'">定向找图</button></div>';
  }
  function detail(r){
+  if(r.site==='huaban')return '';
   const id=AccountKey.of(r);
   if(r.site==='mihuashi'&&id){
    const a={id:r.artistId||id.split('/').pop(),name:r.author,profile:id,links:[],candidates:[],...latest(id)};

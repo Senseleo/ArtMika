@@ -3,7 +3,7 @@ const EXT = Desktop.available;
 const SITES = {
  local:{name:'本地图片',host:'本机',archived:true},
  bsky:{name:'Bluesky',host:'bsky.app',sample:'https://bsky.app/',desc:'画师公开帖'},
- pixiv:{name:'pixiv',host:'pixiv.net',sample:'https://www.pixiv.net/tags/オリジナル/artworks',desc:'插画与画师页',cdn:['pximg.net']},
+ pixiv:{name:'pixiv',host:'pixiv.net',sample:'https://www.pixiv.net/tags/オリジナル/artworks',desc:'插画、漫画与画师页',cdn:['pximg.net']},
  x:{name:'X',host:'x.com',sample:'https://x.com/search?q=%23illustration&f=media',desc:'先尝试公开读取，媒体搜索可能要求登录',cdn:['twimg.com']},
  xiaohongshu:{name:'小红书',host:'xiaohongshu.com',sample:'https://www.xiaohongshu.com/search_result?keyword=手绘插画',desc:'画师图文笔记',cdn:['xhscdn.com']},
  huaban:{name:'花瓣',host:'huaban.com',sample:'https://huaban.com/search?q=手绘插画',desc:'画板与采集',cdn:['huabanimg.com']},
@@ -63,7 +63,7 @@ function profileMatches(raw,profile,site){
  try{
   const a=new URL(raw),b=new URL(profile);
   if(siteOf(a.hostname)!==site||siteOf(b.hostname)!==site) return false;
-  const clean=p=>trimPath(p.replace(/^\/(?:[a-z]{2}(?:-[a-z]{2})?)\/users\//i,'/users/')).replace(/\/(?:media|artworks|illustrations)$/,'');
+  const clean=p=>trimPath(p.replace(/^\/(?:[a-z]{2}(?:-[a-z]{2})?)\/users\//i,'/users/')).replace(/\/(?:media|artworks|illustrations|manga)$/,'');
   return clean(a.pathname)===clean(b.pathname);
  }catch{return false}
 }
@@ -240,6 +240,12 @@ async function fromPage(source,signal) {
     if(it.image&&it.image!==old.image&&it.width*it.height>old.width*old.height){old.image=it.image;old.width=it.width;old.height=it.height}
     // Virtual lists can recycle a card while labels or its byline are still arriving.
     if(it.pixivAI===true)old.pixivAI=true;
+    if(it.site==='pixiv'){
+     for(const key of ['xRestrict','likeCount','bookmarkCount']){
+      if(Number.isSafeInteger(it[key])&&it[key]>(old[key]||0))old[key]=it[key];
+     }
+     if(it.illustType===1)old.illustType=1;
+    }
     if(mhs&&it.profile&&old.profile===it.profile&&it.artistId&&it.artistId===old.artistId)
      for(const k of ['mhsVerified','mhsFeatured','mhsResident'])if(it[k]===true)old[k]=true;
     if(it.text && !(old.text||'').includes(it.text))old.text=[old.text,it.text].filter(Boolean).join('\n');

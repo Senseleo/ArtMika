@@ -19,6 +19,7 @@ const Sessions=(()=>{
  const pauses=new Map();
  let auto=false,noticeTimer;
  const permitted=site=>loginSites.includes(site);
+ const autoSites=()=>loginSites.filter(s=>s!=='huaban'||huabanEnabled());
  const visiblePanel=()=>manager.open&&sheet==='login';
  const localMode=()=>document.body.classList.contains('vaultMode');
  const last=site=>known.get(site)||{state:'new',confirmed:'',at:0};
@@ -154,15 +155,15 @@ const Sessions=(()=>{
   }
   queue(sites,first);
  }
- function checkAll(){retry(loginSites)}
+ function checkAll(){retry(autoSites())}
  function background(start=false){
   if(!auto||document.hidden)return;
   if(visiblePanel()){
-   queue(loginSites.filter(s=>Date.now()-last(s).at>=5*minute));
+   queue(autoSites().filter(s=>Date.now()-last(s).at>=5*minute));
    return;
   }
   if(prefs.autoSessions===false||localMode()||busy)return;
-  queue(loginSites.filter(s=>{
+  queue(autoSites().filter(s=>{
    const r=last(s);
    return r.confirmed==='in'&&Date.now()-r.at>=(start?3*minute:interval);
   }));
@@ -215,7 +216,7 @@ const Sessions=(()=>{
    '<div class="loginHint">'+icon('shield',18)+'<div><b>登录状态保留在本机</b><p>绘迷咖与日常浏览器分开保存登录。关窗后自动复查。网络、验证或网页变化可能使结果暂时无法确认。</p></div></div>';
   $('#skipBlocked').onchange=e=>{prefs.skipBlocked=e.target.checked;void savePrefs();paint()};
   paint();
-  if(auto)queue(loginSites.filter(s=>Date.now()-last(s).at>=3*minute));
+  if(auto)queue(autoSites().filter(s=>Date.now()-last(s).at>=3*minute));
  }
  return {init,draw,opening,closed,checkAll,checkOne:site=>retry([site],true),gate,pause,resume,skipReason};
 })();

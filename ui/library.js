@@ -42,21 +42,36 @@ const storeDB = (() => {
     Object.assign(prefs, saved);
     return true;
   }
+  const obsoleteReason=/^(?:未找到创作过程或非\s*AI\s*声明|缺少可追溯的画师署名|缺少日韩二次元画风线索|缺少日韩二次元要素|缺少日系或韩系二次元画风线索)$/i;
+  function migrateRecord(row){
+    if(row.fileRisk||row.pixivAI||row.disk)return;
+    const oldReason=obsoleteReason.test(row.reason)||row.status==='style';
+    const oldWarning=obsoleteReason.test(row.aiWarning);
+    if(!oldReason&&!oldWarning)return;
+    if(!['ok','unknown','style'].includes(row.status))return;
+    if(row.aiWarning&&!oldWarning)return;
+    if(row.site==='huaban'&&!huabanEnabled())return;
+    const [status,reason,admission]=judge(row);
+    if(status!=='ok'){
+      if(row.status!=='ok'){row.status=status;row.reason=reason}
+      return;
+    }
+    if(oldWarning)delete row.aiWarning;
+    // Only known good cache entries can appear immediately. Metadata-only
+    // records have to pass file and on-device checks before becoming visible.
+    if(row.status==='ok'&&cached(row)){
+      row.admission=admission||'';row.reason=reason;delete row.needsReview;
+    }else if(row.image){
+      row.status='unknown';row.reason='旧规则已取消 · 待重新筛选';row.needsReview=true;
+    }else if(row.status!=='ok')row.reason='旧记录没有预览地址 · 请刷新来源';
+  }
   async function load() {
     const list = await read('works', []);
     if (!Array.isArray(list)) throw Error('作品目录格式错误');
     for (const row of list) {
       if (!row || typeof row.id !== 'string' || !row.id) throw Error('作品记录缺少编号');
       delete row.blob;
-      // These 4.1 warnings described absent metadata. Re-evaluate the already
-      // inspected file under the current rules, without removing real AI flags.
-      if(row.status==='ok'&&!row.fileRisk&&!row.pixivAI&&
-         ['未找到创作过程或非 AI 声明','缺少可追溯的画师署名'].includes(row.aiWarning)){
-        const [status,reason,admission]=judge(row);
-        if(status==='ok'&&admission!=='unfiltered'){
-          delete row.aiWarning;row.admission=admission||'';row.reason=reason;
-        }
-      }
+      migrateRecord(row);
       if (!cached(row)) delete row.cacheFile;
       else row.fingerprint ||= row.cacheFile.slice(0, 64);
     }

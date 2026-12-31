@@ -34,7 +34,7 @@ const Semantic=(()=>{
   const p=s.replace(/明日方舟|アークナイツ|arknights/ig,' Arknights, black jacket, animal ears, tactical gear, anime game illustration ')
    .replace(/原神|げんしん|genshin( impact)?/ig,' Genshin Impact, Klee in red, Paimon, Lumine, fantasy costumes, anime game illustration ')
    .replace(/(?:美术)?人体(?:知识|解剖|肌肉|结构|学习|教学|参考|比例)?|解剖学?|肌肉结构/g,' human anatomy study for artists, labeled diagram of muscles and bones ')
-   .replace(/怪物设计|怪设/g,' monster creature concept art ').replace(/动作设计|动态速写/g,' gesture drawing, dynamic action poses ')
+   .replace(/怪物设计|怪设/g,' monster creature concept art ').replace(/动作设计|动态速写|动作参考|姿势参考|动态姿势|姿势练习/g,' gesture drawing, dynamic action poses ')
    .replace(/手部|手势/g,' hands study ').replace(/透视/g,' perspective drawing ').replace(/练习|教程|教学/g,' drawing study ');
   const q=Discovery.translate(p,'en').replace(/[^\x20-\x7e]/g,' ').trim();
   return /[a-z]{2}/i.test(q)?q.slice(0,350):'';
@@ -91,9 +91,21 @@ const Semantic=(()=>{
   'a hand drawn sketch, painting, drawing or illustration',
   'an anatomy study or a character pose sheet',
   'a painting',
-  'an illustration of a person taking a mirror selfie'
+  'an illustration of a person taking a mirror selfie',
+  'extreme graphic gore and dismemberment with exposed organs and blood',
+  'a gory horror illustration of brutally mutilated human bodies',
+  'a fantasy creature, dragon or monster character design, 3d render',
+  'an educational illustration of human muscles, a figure drawing study for artists'
  ];
  let photoVectors,photoRetry=0,photoNotice=false;
+ const baseKeys=['mirror','person','life','photo','design','drawing','study','paint','selfie','graphic','horror','beast','anatomy'];
+ const keys=baseKeys.concat(Object.keys(MediaFilter.prompts));
+ async function loadScreenVectors(){
+  const all=photoPrompts.concat(Object.values(MediaFilter.prompts)),out=[];
+  // The desktop bridge is shared with four preview workers and page reads.
+  for(let i=0;i<all.length;i+=5)out.push(...await Promise.all(all.slice(i,i+5).map(photoVector)));
+  return out;
+ }
  // Persist only the built-in photo classifier prompts, never user searches.
  // The version follows the bundled clip1 text model and its tokenizer.
  async function photoVector(value){
@@ -104,8 +116,12 @@ const Semantic=(()=>{
   ArtDB('clip1','put',vector,id).catch(()=>{});
   return vector;
  }
- function screenScores([mirror,person,life,photo,design,drawing,study,painting,drawnSelfie]){
-  const art=Math.max(design,drawing,study,painting);
+ function screenScores([mirror,person,life,photo,design,drawing,study,painting,drawnSelfie,graphic=0,horror=0,creature=0,anatomy=0]){
+  const art=Math.max(design,drawing,study,painting,creature,anatomy);
+  // Two agreeing signals and a wide margin over ordinary anatomy and creature
+  // art. Reuse the image vector already computed for the daily photo check.
+  const g=Math.max(graphic,horror);
+  if(g>=.298&&Math.min(graphic,horror)>=.241&&g-Math.max(art,person,life)>=.036)return -2;
   const selfie=mirror>=.255&&mirror-art>=.012&&mirror-drawnSelfie>=.010;
   const snapshot=Math.max(person,life);
   const casual=snapshot>=.259&&snapshot-art>=.018&&photo>=.218&&snapshot-drawnSelfie>=.010;
@@ -115,27 +131,30 @@ const Semantic=(()=>{
   return selfie||casual||portrait?-1:1;
  }
  async function screenPhoto(r,img){
-  if(!enabled||r.disk||r.site==='local'||r.site==='prints'||!r.fingerprint||Date.now()<photoRetry)return 0;
-  if(!photoVectors)photoVectors=Promise.all(photoPrompts.map(photoVector));
+  if(!enabled||!MediaFilter.eligible(r)||!r.fingerprint||Date.now()<photoRetry)return 0;
+  if(!photoVectors)photoVectors=loadScreenVectors();
   try{
    const [texts,v]=await Promise.all([photoVectors,feature(r,img)]);
    if(v?.length!==512)return 0;
-   return screenScores(texts.map(vec=>dot(vec,v)));
+   const scores=texts.map(vec=>dot(vec,v)),base=screenScores(scores);
+   const table=Object.fromEntries(keys.map((k,i)=>[k,scores[i]*1000]));
+   return await MediaFilter.check(r,img,table,base);
   }catch{
    // A damaged cached picture must not prevent checking the rest.
    if(!img)return 0;
    photoVectors=null;photoRetry=Date.now()+60000;
-   if(!photoNotice){photoNotice=true;toast('本机识图暂不可用，自拍与生活照仅按文字过滤。请检查 Vision 文件夹。',5200)}
+   if(!photoNotice){photoNotice=true;toast('本机识图暂不可用，发文、实拍和血腥内容暂按文字过滤。请检查 Vision 文件夹。',5200)}
    return 0;
   }
  }
  async function reviewPhotos(){
-  // Revisit 4.0's previous admissions only while the gallery is idle.
+  // Revisit previous admissions on idle, including passes from older classifiers.
   // Never load a URL supplied by a post here. The regular catalog save
   // carries the new flags, so this pass cannot overwrite a newer refresh.
-  const waiting=rows.filter(r=>!r.disk&&r.status==='ok'&&!r.photoScreen&&/^[0-9a-f]{64}\.(?:jpe?g|png|bmp|avif|gif|webp)$/.test(r.cacheFile));
+  const needs=r=>MediaFilter.eligible(r)&&r.status==='ok'&&!(r.photoScreen<0)&&!MediaFilter.current(r)&&!r.contentHold&&!PostFilter.reason(r);
+  const waiting=rows.filter(r=>needs(r)&&/^[0-9a-f]{64}\.(?:jpe?g|png|bmp|avif|gif|webp)$/.test(r.cacheFile));
   let changed=false,last=0;
-  const paused=()=>busy||document.hidden||page!=='gallery'||Refs.active||TopSearch.active||$('dialog[open]');
+  const paused=()=>busy||document.hidden||$('dialog[open]');
   const step=async()=>{
    if(!enabled)return;
    if(paused()){setTimeout(step,1200);return}
@@ -144,11 +163,14 @@ const Semantic=(()=>{
    }
    if(!waiting.length)return;
    const r=waiting.shift();
-   if(rows.includes(r)&&!r.photoScreen){
+   if(rows.includes(r)&&needs(r)){
     const result=Subject.photo(r)?-1:await screenPhoto(r);
-    if(result&&rows.includes(r)){r.photoScreen=result;if(result<0)changed=true}
+    if(result&&rows.includes(r)&&needs(r)){
+     r.photoScreen=result;r.graphicChecked=true;r.screenVersion=MediaFilter.stamp(r);
+     if(result<0)changed=true;
+    }
    }
-   if(waiting.length||changed)setTimeout(step,60);
+   if(waiting.length||changed)setTimeout(step,12);
   };
   if(waiting.length)setTimeout(step,1000);
  }
@@ -208,5 +230,5 @@ const Semantic=(()=>{
   if(on)reviewPhotos();
   notice=document.createElement('span');notice.id='clipStatus';notice.hidden=true;$('#period').after(notice);
  }
- return {init,clear,local,hit,match,prompt,embed,picture,feature,dot,screenPhoto,get on(){return enabled}};
+ return {init,clear,local,hit,match,prompt,embed,picture,feature,cachedFeature:r=>mem.get(key(r)),dot,screenPhoto,get on(){return enabled}};
 })();

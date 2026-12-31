@@ -46,14 +46,17 @@ const Signals = (() => {
     for (const pattern of denials) {
       rest = rest.replace(pattern, () => { hand = true; return ' | '; });
     }
-    const risk = tools.test(rest) ? '提及生成工具或模型'
-      : generation.test(rest) || /#(?:生成絵|呪文公開)/.test(rest) ? '含生成式创作或疑似 AI 标记'
+    const model = tools.test(rest), generated = generation.test(rest) || /#(?:生成絵|呪文公開)/.test(rest);
+    const risk = model ? '提及生成工具或模型'
+      : generated ? '含生成式创作或疑似 AI 标记'
       : ai.test(rest) ? '含 AI 相关字样，需复核' : '';
     const progress = process.test(s);
     const credit = s.replace(/(?:禁止|严禁|嚴禁|不准|勿|拒绝|拒絕|請勿|请勿|谢绝|謝絕|無断|無許可|未经授权|未經授權)\s*(?:转载|轉載|搬运|搬運|転載)|(?:転載|搬运|搬運|转载|轉載|재업로드)\s*(?:禁止|不可|厳禁|금지)|\b(?:no|don't|do not|please don't|never) (?:repost|reupload|reblog)\w*|\b(?:reposting|reposts?|reuploads?) (?:is |are )?(?:not allowed|prohibited|forbidden)/g, ' ');
-    const sensitive = s.replace(/\b(?:no nsfw|nsfw free|sfw only|no nudity)\b/g, ' ');
+    const sensitive = s.replace(/\b(?:no nsfw|nsfw free|sfw only|no nudity|no gore|gore free)\b/g, ' ');
     const declared=/(?:ai\s*(?:生成|作画|作畫|絵|画像|画|畫|绘[画图制]?|繪[畫圖製]?|イラスト|製作|制作|で生成|で描|が描|産|생성|그림)|生成ai(?:を使|使用|作品|による)|(?:由|使用)ai(?:完成|创作|創作|制作)|(?:^|[^a-z0-9])(?:aigc|ai ?(?:generated|artwork|art|image|illust(?:ration)?|drawing|painting|generation|created))(?:\b|$)|(?:generated|created|drawn|made) (?:by|with|using) (?:an? )?ai\b|(?:^|[#\s])(?:midjourney|novelai|stablediffusion|sdxl|nai diffusion|nijijourney|comfyui|stable diffusion|niji journey)(?:$|[\s#,.、，])|<lora:|txt2img\b|img2img\b)/i.test(rest);
-    return {declared,risk, hand, process: progress, art: hand || progress || art.test(s),
+    const strongRisk=declared||model||generated||/(?:^|[^a-z0-9])ai\s*(?:辅助|輔助|合成|扩图|改图|加工|助手|插[画畫]|作品|出[图圖]|assisted|upscaled|enhanced|made|render|artists?\b|art\b|illustrators?\b|manga\b|comic\b)|(?:疑似|可能为|疑いのある)\s*ai/.test(rest);
+    return {declared,strongRisk,risk, hand, process: progress, art: hand || progress || art.test(s) ||
+      /(?:稿件|委[托託]|背景[练練][习習]|マンガ|まんが|四コマ|웹툰|만화|(?:^|[^a-z])(?:skeb|webtoons?|manhwa)(?![a-z]))/.test(s),
       repost: repost.test(credit.replace(/无断転載/g, ' ')),
       unsafe: unsafe.test(sensitive)};
   }

@@ -39,10 +39,10 @@ const Originals=(()=>{
   return {...r,...hit.value,cacheFile:undefined};
  }
  async function fetchBest(r,signal){
-  const model=prefs.vision&&!Scope.relaxed(r)?await checkVision(prefs.vision,signal):'';
+  const model=prefs.vision&&r.site!=='huaban'&&!Scope.relaxed(r)?await checkVision(prefs.vision,signal):'';
   const media=await bestImage({...r},r,model,signal,null,true);
   signal.throwIfAborted();
-  if(media.status||media.fileRisk||Quality.unfinished({...r,...media})||media.aiWarning&&aiFilterOn())throw Error('大图未通过筛选');
+  if(media.status||media.fileRisk||Quality.unfinished({...r,...media})||media.aiWarning&&aiFilterOn(r))throw Error('大图未通过筛选');
   if(!media.blob||media.fingerprint===r.fingerprint||media.width*media.height<r.width*r.height)return null;
   const candidate={...r,...media,cacheFile:undefined};
   if(!usable(candidate))throw Error('大图未通过筛选');

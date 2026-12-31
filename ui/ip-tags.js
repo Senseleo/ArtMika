@@ -1,6 +1,6 @@
 'use strict';
 const IpTags=(()=>{
- const names=new Map(),owners=new Map(),ips=new Set(),cache=new WeakMap();
+ const names=new Map(),owners=new Map(),ips=new Set(),cache=new WeakMap(),aliases=new Map();
  const clean=s=>String(s??'').normalize('NFKC').trim().toLowerCase();
  const fold=s=>clean(s).replace(/^#+/,'').replace(/[\s_·・:☆★–—-]+/g,'');
  const base=new Map(Keywords.subjects.map(row=>[row[0],row]));
@@ -78,7 +78,9 @@ Chiikawa|ちいかわ|吉伊卡哇;吉伊;小八猫|ハチワレ;乌萨奇|う�
    const list=field.split('|'),tag=list[0];
    if(!parent)ips.add(parent=tag);
    owners.set(tag,parent);
-   for(const v of [...list,...(base.get(tag)||[])])names.set(fold(v),tag);
+   const variants=[...new Set([...list,...(base.get(tag)||[])])];
+   aliases.set(tag,variants);
+   for(const v of variants)names.set(fold(v),tag);
   }
  }
  const norm=word=>names.get(fold(word))||word;
@@ -88,6 +90,7 @@ Chiikawa|ちいかわ|吉伊卡哇;吉伊;小八猫|ハチワレ;乌萨奇|う�
  const re=new RegExp([...names.keys()].sort((a,b)=>b.length-a.length).map(v=>
    (/^[a-z0-9]/.test(v)?'(?<![a-z0-9])':'')+[...v].map(escaped).join('[ _·・:☆★–—-]*')+(/[a-z0-9]$/.test(v)?'(?![a-z0-9])':'')).join('|'),'gu');
  function infer(r){
+  if(r.site==='huaban'&&!r.disk)return [];
   if(r.disk)return r.auto||[];
   const raw=Array.isArray(r.hashtags)?r.hashtags:[],k=[r.title,r.site==='bsky'?r.ipText:r.text,raw.join('|'),r.author,r.style,r.accountHandle,r.visualTags];
   const prev=cache.get(r);
@@ -118,5 +121,17 @@ Chiikawa|ちいかわ|吉伊卡哇;吉伊;小八猫|ハチワレ;乌萨奇|う�
   }
   return {titles:[...titles],characters:[...characters]};
  }
- return Object.freeze({infer,norm,source,count:ips.size});
+ // Reuse the same names for the refresh picker and for recognizing results.
+ function options(ip){
+  if(ip===undefined)return [...ips];
+  const parent=norm(ip);
+  return [...owners].filter(([tag,title])=>tag!==title&&(!parent||parent===title)).map(([tag])=>tag);
+ }
+ function lookup(word){
+  const tag=norm(word),list=aliases.get(tag)||[tag],query=base.get(tag);
+  const ja=query?.[1]||list.find(s=>/[ぁ-ヿ]/u.test(s))||tag;
+  const en=query?.[2]||list.find(s=>/^[a-z]/i.test(s))||tag;
+  return {tag,parent:owners.get(tag),weak:weak.has(tag),aliases:[...list],zh:tag,ja,en,ko:query?.[3]||en};
+ }
+ return Object.freeze({infer,norm,source,options,lookup,count:ips.size});
 })();

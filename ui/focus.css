@@ -1,0 +1,9 @@
+#focusPanel{border-top:1px solid var(--hair);border-bottom:1px solid var(--hair);margin:16px 0;padding:15px 0 12px}
+#focusPanel .rangeTitle{margin:0 0 10px}
+#focusPanel p{margin:8px 0 0;line-height:1.6}
+.focusFields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end;gap:10px}
+.focusFields label{display:grid;min-width:0;gap:6px;color:var(--sub);font-size:12px}
+#focusPanel input[type=text]{width:100%;min-width:0;height:34px;box-sizing:border-box}
+#focusPanel #focusNow{height:34px;padding:0 12px;color:var(--accent,#95cfff)}
+#toolbar #rangeButton.pinnedSubject{color:var(--accent,#95cfff)!important;background:color-mix(in srgb,var(--accent,#85b2ec) 11%,transparent)}
+@media(max-width:620px){.focusFields{grid-template-columns:1fr 1fr}.focusFields button{grid-column:1/-1}}

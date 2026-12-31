@@ -123,7 +123,7 @@ const artViewer = (() => {
     stopRequest();position = i;
     current = r;
     $('#saveOriginal').onclick=()=>Vault.save(current,largeFile);
-    $('#traceOriginal').textContent=r.site==='local'?'定位文件':'溯源原图';
+    $('#traceOriginal').textContent=r.site==='local'?'定位文件':r.site==='huaban'?'查看采集':'溯源原图';
     $('#saveOriginal').textContent=r.site==='local'?'另存为':'保存原图';
     $('#saveOriginal').title=$('#saveOriginal').textContent+' · Ctrl+S';
     $('#traceOriginal').onclick=()=>Vault.trace(largeFile||current);

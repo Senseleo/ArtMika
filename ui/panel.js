@@ -58,9 +58,11 @@ function drawPanel(){
       ARTISTS.map((a,i)=>row(reference('https://bsky.app/profile/'+a.did,a.name),esc(a.style+' · '+a.note),toggle('artist:'+i,!prefs.off.includes(a.did),'订阅 '+a.name))).join('');
   }else if(sheet==='rules'){
     panel.innerHTML=`<div class="box"><b>画风与署名</b><p>画风和可核对的作者主页用于推荐排序。未标画风、没有署名、没写创作过程或非 AI 声明，都可以入选。</p></div>
-      <p>默认筛除 AI 生成线索和明确转载标记。仍会检查生活照、广告、未完成稿、敏感内容和屏蔽记录。通过筛选不代表已确认手绘。</p>
+      <p>默认筛除疑似 AI 作品和明确转载。画师主页、热度和约稿信息有助于判断作品，不能证明创作方式。ArtStation 接收未署名的插画和 3D 渲染。</p>
+      <h3>全平台作品筛选</h3><p>过滤推文截图、小红书文字笔记、公告、路线图、书刊读物，以及生活、展位和城市建筑实拍。低清黑白网点头像会单独检查。普通配文、黑白画风或尺寸小都不会单独触发这些规则。</p><p>优先画师和花瓣也适用，关闭 AI 模糊仍会生效。旧图会在空闲时复查，可在「拦截记录」查看原因。已有收藏和参考集保留。</p><h3>内容保护</h3><p>按平台分级、标签和画面线索过滤 R18-G、血腥猎奇内容。关闭 AI 模糊也保留这项保护。定向找人体结构或动作参考时，可保留相关练习图和速写。</p>
+      <p>花瓣默认关闭。花瓣平台无AI模糊，无来源追溯，开启后请自行审评。</p>
       <h3>本机视觉复筛</h3>`+
-      `<p>将缩小副本交给本机 Ollama 复核，结果不确定或未完成的作品将隐藏。放宽的画师仍会过滤明确的 AI 生成和未完成标记。</p>
+      `<p>将缩小副本交给本机 Ollama 复核，结果不确定或未完成的作品将隐藏。自动识别可能误判或漏判。</p>
         ${prefs.vision?row('已启用',esc(prefs.vision),button('stop','停用')):''}
         <form id="newVision"><input type="text" required maxlength="96" aria-label="本机视觉模型名称" placeholder="本机已安装的视觉模型全名" value="${esc(prefs.vision)}"><button class="primary" ${busy?'disabled':''}>检测并启用</button></form><p id="visionResult" role="status"></p>`+
       `<h3>已屏蔽 · ${prefs.muted.length}</h3>`+(prefs.muted.map((v,i)=>row(esc(v.name),'已从推荐和检索中隐藏，保留已保存的作品',button('unmute:'+i,'解除屏蔽'))).join('')||'<p>暂无屏蔽的画师。</p>');

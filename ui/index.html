@@ -7,7 +7,7 @@
 <title>绘迷咖 · 画师作品库</title>
 <link rel="icon" href="brand.png">
 <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="ui.css">
-<link rel="stylesheet" href="refs.css"><link rel="stylesheet" href="scope.css"><link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="compare.css"><link rel="stylesheet" href="tag-search.css"><link rel="stylesheet" href="dismiss.css"><link rel="stylesheet" href="platform-links.css"><link rel="stylesheet" href="priority.css"><link rel="stylesheet" href="vault.css"><link rel="stylesheet" href="top-search.css"><link rel="stylesheet" href="sessions.css"><link rel="stylesheet" href="quick.css"><link rel="stylesheet" href="brand.css"><link rel="stylesheet" href="artmika.css"><link rel="stylesheet" href="screening.css"><link rel="stylesheet" href="personal.css"><link rel="stylesheet" href="workspace.css"></head>
+<link rel="stylesheet" href="refs.css"><link rel="stylesheet" href="scope.css"><link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="compare.css"><link rel="stylesheet" href="tag-search.css"><link rel="stylesheet" href="dismiss.css"><link rel="stylesheet" href="platform-links.css"><link rel="stylesheet" href="priority.css"><link rel="stylesheet" href="vault.css"><link rel="stylesheet" href="top-search.css"><link rel="stylesheet" href="sessions.css"><link rel="stylesheet" href="quick.css"><link rel="stylesheet" href="brand.css"><link rel="stylesheet" href="artmika.css"><link rel="stylesheet" href="screening.css"><link rel="stylesheet" href="personal.css"><link rel="stylesheet" href="workspace.css"><link rel="stylesheet" href="categories.css"><link rel="stylesheet" href="focus.css"></head>
 <body class="noInfo">
 <div id="meter" hidden><div></div></div>
  <div class="surface fly" id="browseList" aria-label="刷图" hidden>
@@ -149,8 +149,13 @@
  <form method="dialog"><div class="aiSymbol"><i data-icon="shield"></i>作品筛选</div>
  <h2 id="aiConfirmTitle">确定要解除 AI 模糊吗？</h2>
  <p id="aiConfirmText">本次打开期间，刷图、联网搜索和个性化推荐里可能出现 AI 生成、疑似 AI 或明确转载的图片。</p>
- <p>生活照、未完成作品和已屏蔽的画师仍按原规则过滤。本地收藏不受影响。重启软件后自动恢复开启。</p>
+ <p>文字帖、读物、实拍、粗网点头像和已屏蔽的画师仍会过滤。本地收藏不受影响。重启软件后自动恢复开启。</p>
  <div class="aiConfirmActions"><button value="cancel" autofocus>保持开启</button><button value="off">确认解除</button></div></form>
+</dialog>
+<dialog id="checkAction" aria-labelledby="checkTitle" aria-describedby="checkText">
+ <form method="dialog"><div class="aiSymbol"><i data-icon="shield"></i>作品筛选</div>
+ <h2 id="checkTitle"></h2><p id="checkText"></p>
+ <div class="aiConfirmActions"><button value="cancel" autofocus>取消</button><button value="accept" id="checkAccept"></button></div></form>
 </dialog>
 <dialog id="vaultDialog"></dialog>
 <dialog id="view">
@@ -166,6 +171,6 @@
  <div id="caption"><div><h3 id="artTitle"></h3><p id="artInfo"></p></div><button class="vControl" id="saveOriginal" title="保存原图 · Ctrl+S">保存原图</button><button class="vControl" id="traceOriginal">溯源原图</button><button id="save" title="收藏 S"><i data-icon="heart"></i></button><a id="original" target="_blank" rel="noopener noreferrer">看原帖<i data-icon="external"></i></a><button id="mute" title="不感兴趣或屏蔽画师" aria-label="不感兴趣或屏蔽画师"><i data-icon="mute"></i><span>不感兴趣</span></button></div>
 </dialog>
 <div id="toast" role="status" hidden></div>
-<script src="bridge.js"></script><script src="artists.js"></script><script src="prints.js"></script><script src="extra-sites.js"></script><script src="subject.js"></script><script src="signals.js"></script><script src="sources.js"></script><script src="resolution.js"></script><script src="quality.js"></script><script src="engine.js"></script><script src="library.js"></script><script src="account-key.js"></script><script src="app.js"></script>
+<script src="bridge.js"></script><script src="artists.js"></script><script src="prints.js"></script><script src="extra-sites.js"></script><script src="subject.js"></script><script src="post-filter.js"></script><script src="media-filter.js"></script><script src="signals.js"></script><script src="sources.js"></script><script src="resolution.js"></script><script src="quality.js"></script><script src="engine.js"></script><script src="library.js"></script><script src="account-key.js"></script><script src="app.js"></script>
 <script src="taste.js"></script><script src="studio.js"></script><script src="compare.js"></script><script src="panel.js"></script><script src="sessions.js"></script><script src="originals.js"></script><script src="viewer.js"></script><script src="featured-artists.js"></script><script src="featured-more.js"></script><script src="priority.js"></script><script src="refresh.js"></script>
-<script src="visual.js"></script><script src="keywords.js"></script><script src="discovery.js"></script><script src="scope.js"></script><script src="photo-query.js"></script><script src="search-flow.js"></script><script src="dismiss.js"></script><script src="platform-links.js"></script><script src="ip-tags.js"></script><script src="vault.js"></script><script src="quick.js"></script><script src="tag-search.js"></script><script src="top-search.js"></script><script src="semantic.js"></script><script src="references.js"></script><script src="artmika.js"></script><script src="screening.js"></script><script src="supply.js"></script><script src="personal.js"></script><script src="workspace.js"></script></body></html>
+<script src="visual.js"></script><script src="keywords.js"></script><script src="discovery.js"></script><script src="scope.js"></script><script src="photo-query.js"></script><script src="search-flow.js"></script><script src="dismiss.js"></script><script src="platform-links.js"></script><script src="ip-tags.js"></script><script src="focus.js"></script><script src="vault.js"></script><script src="quick.js"></script><script src="tag-search.js"></script><script src="top-search.js"></script><script src="semantic.js"></script><script src="references.js"></script><script src="artmika.js"></script><script src="screening.js"></script><script src="supply.js"></script><script src="personal.js"></script><script src="workspace.js"></script><script src="categories.js"></script></body></html>

@@ -83,7 +83,7 @@ const Vault=(()=>{
   }
   throw Error('没有可用的完整文件，请先重新读取原帖');
  }
- function auto(r){const ip=IpTags.infer(r);return list([...Subject.categories(r),...ip,...TagSearch.fromPost(r).map(t=>ip.includes(IpTags.norm(t))?IpTags.norm(t):t),r.style])}
+ function auto(r){const ip=IpTags.infer(r),subject=r.site==='huaban'?[]:Subject.categories(r);return list([...(globalThis.Categories?.labels(r)||[]),...subject,...ip,...TagSearch.fromPost(r).map(t=>ip.includes(IpTags.norm(t))?IpTags.norm(t):t),r.style])}
  function tags(r){
   const a=lookup(r);
   if(!a)return [...(prefs.tags[r.id]||[]),...auto(r)];
@@ -181,7 +181,7 @@ const Vault=(()=>{
  function actionHTML(r){
   const a=lookup(r),f=a?'<button id="locateArt">定位文件</button><button id="assignAuto">自动打标</button>':'';
   if(r.site==='local')return '<div class="vaultActions"><button id="saveFile">'+icon('download',15)+'另存为</button>'+f+'</div>';
-  return '<div class="vaultActions"><button id="saveFile" title="先查找原图，再选择保存位置 · Ctrl+S">'+icon('download',15)+'保存原图</button><button id="traceFile">'+icon('external',14)+'溯源原图</button>'+f+'</div>';
+  return '<div class="vaultActions"><button id="saveFile" title="先查找原图，再选择保存位置 · Ctrl+S">'+icon('download',15)+'保存原图</button><button id="traceFile">'+icon('external',14)+(r.site==='huaban'?'查看采集':'溯源原图')+'</button>'+f+'</div>';
  }
  function bind(r){
   $('#saveFile').onclick=()=>save(r);if($('#traceFile'))$('#traceFile').onclick=()=>trace(r);
@@ -225,6 +225,12 @@ const Vault=(()=>{
  }
  function trace(r){
   if(r.site==='local')return show(r.file);
+  if(r.site==='huaban'){
+   const url=safe(r.url);
+   const d=promptBox('<h2>花瓣采集</h2><p>花瓣平台无AI模糊，无来源追溯。请自行审评，采集账号不代表原作者。</p>'+
+    (url?link(url,'查看采集页 '+icon('external',14),'proofLink'):'')+'<div class="vaultActions"><button data-ok>关闭</button></div>');
+   d.querySelector('[data-ok]').onclick=()=>d.close();return;
+  }
   const links=new Map();
   const add=(url,label)=>{if(url&&!links.has(url))links.set(url,label)};
   add(safe(r.url),SITES[r.site]?.name+' · 作品原帖');
@@ -232,7 +238,7 @@ const Vault=(()=>{
   add(safe(r.mhsFrom),'米画师 · 关联主页');
   add(direct(r),tier(r)+' · 图片地址');
   if(r.fingerprint)for(const x of [...rows,...ids.values()]){
-   if(x.status==='ok'&&x.fingerprint===r.fingerprint&&!Dismiss.skipped(x)&&!AccountKey.blocked(x,prefs.muted))
+   if(x.site!=='huaban'&&x.status==='ok'&&x.fingerprint===r.fingerprint&&!Dismiss.skipped(x)&&!AccountKey.blocked(x,prefs.muted))
     add(safe(x.url),'相同文件 · '+SITES[x.site]?.name+' · '+(x.author||'查看帖子'));
   }
   const publicImage=direct(r);

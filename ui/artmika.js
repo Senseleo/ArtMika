@@ -144,7 +144,13 @@ const ArtMika=(()=>{
   }
  }
  $('#dayPicks').onclick=()=>{
-  const shelf=listed(false,'stars',true).filter(r=>r.disk&&!Dismiss.reason(r)&&!Priority.blockedOrigin(r));
+  // A saved HD copy may have a different fingerprint from the rejected preview.
+  const held=new Set();
+  for(const r of rows)if(r.contentHold||r.photoScreen<0||r.status==='other'||PostFilter.reason(r)){
+   held.add(r.id);if(r.fingerprint)held.add(r.fingerprint);
+  }
+  const shelf=listed(false,'stars',true).filter(r=>r.disk&&(r.site!=='huaban'||huabanEnabled())&&!violentContent(r)&&!Dismiss.reason(r)&&!Priority.blockedOrigin(r)&&
+    (r.site==='local'||(!held.has(r.id)&&!held.has(r.fingerprint)&&!PostFilter.reason({...r,disk:false}))));
   all=distinctArt([...listed(false,'gallery',true),...shelf]).filter(r=>r.added&&r.site!=='prints').sort((a,b)=>b.added-a.added);
   grouped=new Map();for(const r of all){const k=day(r.added);if(!grouped.has(k))grouped.set(k,[]);grouped.get(k).push(r)}
   month=monthOf(new Date());date=grouped.has(day(Date.now()))?day(Date.now()):'';personal=true;seed=0;paint();cal.showModal();

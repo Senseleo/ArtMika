@@ -21,10 +21,10 @@ function collectVisibleArt(site, options = {}) {
     xiaohongshu: {
       host: /(^|\.)xiaohongshu\.com$/i, cdn: /(^|\.)(xhscdn|xiaohongshu)\.com$/i,
       post: /^\/(?:explore|discovery\/item|search_result|user\/profile\/[\w-]+)\/([a-f\d]{16,32})\/?$/i,
-      link: 'a[href*="/explore/"],a[href*="/discovery/item/"],a[href*="/search_result/"],a.cover[href]',
+      link: 'a[href*="/explore/"],a[href*="/discovery/item/"],a[href*="/search_result/"],a[href*="/user/profile/"],a.cover[href]',
       card: 'section.note-item,.note-item,.note-card,[data-note-id]', detail: '#noteContainer,.note-container,.note-detail',
       title: '#detail-title,.note-content .title,.footer .title,.title',
-      author: '.author-wrapper a[href*="/user/profile/"],.author a[href*="/user/profile/"],a.author[href*="/user/profile/"],.footer a[href*="/user/profile/"]',
+      author: '.author-wrapper a[href*="/user/profile/"],.author a[href*="/user/profile/"],a.author[href*="/user/profile/"],.footer a[href*="/user/profile/"],.author-info a[href*="/user/profile/"],a.user-name[href*="/user/profile/"]',
       profile: /^\/user\/profile\/[\w-]+\/?$/
     },
     x: {
@@ -111,7 +111,9 @@ function collectVisibleArt(site, options = {}) {
     if (!m) return null;
     if (site === 'x') return m[1] === 'i' ? null : { id:m[2], url:'https://x.com/' + m[1] + '/status/' + m[2], handle:m[1] };
     const paths = {pixiv:'/artworks/', pinterest:'/pin/', huaban:'/pins/', xiaohongshu:'/explore/'};
-    return { id:m[1], url:u.origin + paths[site] + m[1] + (site === 'pinterest' ? '/' : '') };
+    const owner=site==='xiaohongshu'&&u.pathname.match(/^\/user\/profile\/([a-f\d]{16,32})\/[a-f\d]{16,32}\/?$/i)?.[1];
+    return { id:m[1], url:u.origin + paths[site] + m[1] + (site === 'pinterest' ? '/' : ''),
+      ...(owner?{ownerProfile:'https://www.xiaohongshu.com/user/profile/'+owner.toLowerCase()}:{}) };
   }
   const detailPost = getPost(location.href);
   const first = (container, selector) => Array.from(container.querySelectorAll(selector))
@@ -144,8 +146,9 @@ function collectVisibleArt(site, options = {}) {
   function stationSource(img,direct,post) {
     if(img.closest(busyCard)||direct&&stationPerson(secure(direct.href,rule.host)))return null;
     if(direct&&!post&&!secure(direct.href,rule.host)&&!secure(direct.href,rule.cdn))return null;
-    const boundary=img.closest(rule.card+',article,[role="article"],li,[role="listitem"],[data-testid="project-card"]')||detailPost&&img.closest('figure,[class*="artwork-detail"],[class*="project-module"]');
-    if(detailPost&&!post&&!boundary&&!img.closest('figure,[class*="artwork-detail"],[class*="project-module"]'))return null;
+    const boundary=img.closest(rule.card+',article,[role="article"],li,[role="listitem"],[data-testid="project-card"]')||
+      detailPost&&img.closest('figure,[class*="artwork-detail"],[class*="project-module"],.project-asset,.asset-image,[data-asset-id],artstation-project-asset');
+    if(detailPost&&!post&&!boundary)return null;
     let best=null;
     for(let n=img.parentElement,depth=0;n&&depth<10;n=n.parentElement,depth++){
       if(n.matches(stationRoot))break;
@@ -196,15 +199,55 @@ function collectVisibleArt(site, options = {}) {
   // policy statements (e.g. "AI学習禁止"). Never infer a badge from prose.
   function pixivBadge(card){
     const isAI=s=>/^(?:AI生成(?:作品|イラスト)?|AI(?:-| )generated(?: (?:work|artwork|illustration|content|image))?|AI ?생성(?: ?작품)?|AI生成的作品)$/i.test(clean(s).normalize('NFKC'));
-    if(card.matches('[data-ai-generated="true"],[data-ai-generated="1"]'))return true;
-    for(const node of card.querySelectorAll('[data-ai-generated],[title],[aria-label],[data-testid*="badge" i],[class*="badge" i],[class*="label" i],svg,span')){
+    const badge='[data-ai-generated="true"],[data-ai-generated="1"],[data-illust-ai-type="2"],[data-ai-type="2"]';
+    if(card.matches(badge))return true;
+    for(const node of card.querySelectorAll('[data-ai-generated],[data-illust-ai-type],[data-ai-type],[title],[aria-label],[data-testid*="badge" i],[class*="badge" i],[class*="label" i],svg,span')){
       if(node.closest(skip+',figcaption h1,h1,h2,h3,p,[role="heading"],a[href*="/tags/"],a[href*="/users/"]')||!visible(node))continue;
-      if(node.matches('[data-ai-generated="true"],[data-ai-generated="1"]'))return true;
+      if(node.matches(badge))return true;
       if(!node.matches('a,img')&&['title','aria-label'].some(attr=>isAI(node.getAttribute(attr))))return true;
       if(node.matches('svg')&&isAI(node.querySelector('title')?.textContent))return true;
       if(node.matches('[data-testid*="badge" i],[class*="badge" i],[class*="label" i],span')&&isAI(node.innerText))return true;
     }
     return false;
+  }
+  // Only read on-card artwork metadata. Never infer popularity from numbers in
+  // a caption, the size of a gallery or an artist's profile counters.
+  function pixivInfo(card,hashtags){
+    const info={pixivAI:pixivBadge(card)};
+    const count=raw=>{
+      if(!raw||raw.length>40)return 0;
+      const m=clean(raw).normalize('NFKC').replace(/,/g,'').match(/^(\d{1,9}(?:\.\d+)?)\s*([k万萬千]?)\+?$/i);
+      return m?Math.round(+m[1]*(/[万萬]/.test(m[2])?10000:m[2]?1000:1)):0;
+    };
+    const fields='[data-x-restrict],[data-xrestrict],[data-illust-type],[data-like-count],[data-bookmark-count],[data-testid*="bookmark" i],[data-testid*="like" i],.likes-count,.bookmark-count,[title],[aria-label]';
+    const nodes=[card,...card.querySelectorAll(fields)];
+    for(const node of nodes){
+      if(node!==card&&(!visible(node)||node.closest(skip+',a[href*="/users/"]')))continue;
+      const rating=node.getAttribute('data-x-restrict')||node.getAttribute('data-xrestrict');
+      if(rating==='2'||rating==='1'&&!info.xRestrict)info.xRestrict=Number(rating);
+      if(/^(?:1|manga)$/i.test(node.getAttribute('data-illust-type')||''))info.illustType=1;
+      const likes=node.getAttribute('data-like-count'),bookmarks=node.getAttribute('data-bookmark-count');
+      const counter=(key,n)=>{if(n)info[key]=Math.max(info[key]||0,n)};
+      counter('likeCount',count(likes));
+      counter('bookmarkCount',count(bookmarks));
+      for(const raw of [node.getAttribute('title'),node.getAttribute('aria-label')]){
+        const word=clean(raw).normalize('NFKC');
+        if(/^r[\s-]?18[\s-]?g$/i.test(word))info.xRestrict=2;
+        else if(!info.xRestrict&&/^r[\s-]?18$/i.test(word))info.xRestrict=1;
+        if(/^(?:漫画|漫畫|マンガ|manga)$/i.test(word))info.illustType=1;
+        const unit=/likes?|bookmarks?|いいね|ブックマーク(?:数)?|点赞|讚|赞|收藏(?:数)?/i.exec(word);
+        if(!unit)continue;
+        const value=word.replace(unit[0],'').replace(/[:：]/g,'').trim();
+        const n=count(value||node.innerText);
+        counter(/bookmark|ブックマーク|收藏/i.test(unit[0])?'bookmarkCount':'likeCount',n);
+      }
+      if(node.matches('.likes-count,[data-testid*="like" i]'))counter('likeCount',count(node.innerText));
+      if(node.matches('.bookmark-count,[data-testid*="bookmark" i]'))counter('bookmarkCount',count(node.innerText));
+    }
+    if(/\/(?:users\/\d+|tags\/[^/]+)\/manga\/?$/i.test(location.pathname))info.illustType=1;
+    if(info.illustType===1)hashtags.add('漫画');
+    if(info.xRestrict)hashtags.add(info.xRestrict===2?'R-18G':'R-18');
+    return info;
   }
   function sourceFor(img) {
     const direct = img.closest('a[href]');
@@ -255,7 +298,7 @@ function collectVisibleArt(site, options = {}) {
         if (!direct || !getPost(direct.href)) return null;
         return {card:direct, post:getPost(direct.href)};
       }
-      post = other;
+      if(!post?.ownerProfile)post = other;
     }
     return post && {card,post};
   }
@@ -265,7 +308,8 @@ function collectVisibleArt(site, options = {}) {
   const pixivSecondary='aside,nav,dialog,[role="dialog"],[class*="recommend" i],[class*="related" i],[class*="similar" i],[class*="bookmark" i],[data-testid*="recommend" i],[data-testid*="related" i],[data-testid*="bookmark" i],[data-gtm-value*="recommend" i]';
   function pixivGallery(){
     if(site!=='pixiv'||!/^(?:(?:www|m)\.)?pixiv\.net$/i.test(location.hostname))return null;
-    const owner=location.pathname.match(/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?users\/([1-9]\d*)\/artworks\/?$/i)?.[1];
+    const galleryPath=/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?users\/([1-9]\d*)\/(artworks|illustrations|manga)\/?$/i;
+    const owner=location.pathname.match(galleryPath)?.[1];
     if(!owner||location.search&&!/^\?p=[1-9]\d*$/.test(location.search))return null;
     let main=first(document,'main,[role="main"]');
     const modern=!main;
@@ -274,7 +318,7 @@ function collectVisibleArt(site, options = {}) {
       // on the same route before attributing the single artwork grid.
       const canonical=secure(document.querySelector('link[rel="canonical"]')?.href,rule.host);
       if(!canonical||canonical.hostname!==location.hostname||
-         canonical.pathname.match(/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?users\/(\d+)\/artworks\/?$/i)?.[1]!==owner)return null;
+         canonical.pathname.match(galleryPath)?.[1]!==owner)return null;
       main=first(document,'#__next');
       if(!main)return null;
     }
@@ -303,7 +347,7 @@ function collectVisibleArt(site, options = {}) {
       if(!visible(h)||h.closest(skip)||h.closest(rule.card))continue;
       const heading=label(h);
       if(secondary.test(heading))return null;
-      if(/^(?:作品(?:一覧|列表)?|插画|插畫|マンガ|イラスト|artworks?|illustrations?|works|작품|일러스트)(?:$|[\s\d（(・·＆&/])/i.test(heading)){
+      if(/^(?:作品(?:一覧|列表)?|插画|插畫|漫画|漫畫|マンガ|イラスト|artworks?|illustrations?|manga|works|작품|일러스트|만화)(?:$|[\s\d（(・·＆&/])/i.test(heading)){
         identified=true;
         if(!list.contains(h))artTitle=true;
       }
@@ -318,12 +362,12 @@ function collectVisibleArt(site, options = {}) {
         continue;
       }
       if(list.contains(a))continue;
-      if(area.contains(a)&&/\/artworks(?:\/|$)/i.test(u.pathname))ownerLink=true;
+      if(area.contains(a)&&galleryPath.test(u.pathname))ownerLink=true;
       if(rule.profile.test(u.pathname)&&a.closest('header,h1,[role="heading"]')){
         identified=true;
         name||=label(a).slice(0,90);
       }
-      if(/\/artworks\/?$/i.test(u.pathname)&&a.matches('[aria-current="page"],[aria-selected="true"]'))identified=true;
+      if(galleryPath.test(u.pathname)&&a.matches('[aria-current="page"],[aria-selected="true"]'))identified=true;
     }
     for(const el of list.querySelectorAll('[data-user-id],[data-artist-id]')){
       if([el.getAttribute('data-user-id'),el.getAttribute('data-artist-id')].some(id=>id&&id!==owner))return null;
@@ -343,7 +387,7 @@ function collectVisibleArt(site, options = {}) {
       const name = label(first(card,'[data-testid="User-Name"] a span'));
       return {author:name || '@' + post.handle, profile:'https://x.com/' + post.handle};
     }
-    let author = '', profile = '';
+    let author = '', profile = post.ownerProfile||'';
     for (const a of card.querySelectorAll(rule.author)) {
       if (a.closest(skip) || !visible(a)) continue;
       const u = secure(a.href, rule.host);
@@ -351,7 +395,8 @@ function collectVisibleArt(site, options = {}) {
       // A saved-by user or board owner is not evidence of authorship.
       const handle=u.pathname.split('/')[1];
       if(site==='pinterest'&&/^(?:search|home|explore|settings|messages|notifications|help|login|logout|signup|accounts?|business|compose|auth|i|privacy|about|admin|advertise|terms|user|people|boards?|pins?|discovery|discover|favorite|find|ideas|topics|today|categories|_saved|_created|create|shop|watch|shopping|me|profile|following|followers|inbox|saved|invite|widgets|businesses)$/i.test(handle))continue;
-      const href = site==='pinterest'?'https://www.pinterest.com/'+handle.toLowerCase():u.origin + u.pathname.replace(/\/$/, '');
+      let href = site==='pinterest'?'https://www.pinterest.com/'+handle.toLowerCase():u.origin + u.pathname.replace(/\/$/, '');
+      if(site==='xiaohongshu'&&/^\/user\/profile\/[a-f\d]{16,32}\/?$/i.test(u.pathname))href='https://www.xiaohongshu.com'+u.pathname.toLowerCase().replace(/\/$/,'');
       if (profile && href !== profile) return {author:'',profile:''};
       profile = href;
       author ||= clean(a.querySelector('.name,.username,.nickname')?.innerText || label(a)).slice(0,90);
@@ -406,8 +451,8 @@ function collectVisibleArt(site, options = {}) {
     // The source element owns both the thumbnail and the larger representations.
     const files=typeof Resolution==='undefined'?{image:src.href,thumb:src.href}:Resolution.visible(img,site,post.url,src.href,width);
     if(!files)continue;
-    items.push({site,url:post.url,...files,title,text,author,profile,width,height,hashtags:[...hashtags],
-      ...(site==='pixiv'?{pixivAI:pixivBadge(card)}:{})});
+    const metadata=site==='pixiv'?pixivInfo(card,hashtags):{};
+    items.push({site,url:post.url,...files,title,text,author,profile,width,height,hashtags:[...hashtags],...metadata});
     seen.add(itemKey);
     sample ||= card;
   }

@@ -6,6 +6,7 @@ const FEATURED_ARTISTS=[
   {"id":"1684486","name":"AF_KURO","style":"科幻机甲与角色设计","source":"https://www.pixivision.net/ja/a/5971"},
   {"id":"163536","name":"Rella","style":"虚拟歌手与光影插画","source":"https://www.pixivision.net/ja/a/8433"},
   {"id":"648285","name":"mocha","style":"天空光影与场景原画","source":"https://www.pixivision.net/ja/a/8338"},
+  {"id":"1193008","name":"望月けい","style":"游戏角色与封面插画","source":"https://www.pixiv.co.jp/2024/07/19/120000"},
   {"id":"27517","name":"藤ちょこ","style":"幻想角色与色彩构成","source":"https://www.pixivision.net/ja/a/8708"},
   {"id":"356481","name":"さいとうなおき","style":"怪物与游戏角色设计","source":"https://www.pixivision.net/ja/a/3145"},
   {"id":"212801","name":"Anmi","style":"韩系角色与动画人设","source":"https://www.pixivision.net/ja/a/3145"},

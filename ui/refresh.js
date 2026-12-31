@@ -39,7 +39,7 @@ function recheckGroups(pool=rows){
  const enabled=new Set(prefs.range.sites);
  const active=new Set([...subscriptions().map(s=>s.id),...Discovery.sites.map(s=>'discover:'+s)]);
  for(const item of pool){
-  if(Priority.retired(item)||!enabled.has(item.site)||!active.has(item.source)||!item.image||Dismiss.reason(item))continue;
+  if(item.clearedReason||Priority.retired(item)||!enabled.has(item.site)||!active.has(item.source)||!item.image||Dismiss.reason(item))continue;
   if(!['unknown','style','vision','risk','failed','other','draft'].includes(item.status))continue;
   if(item.status==='risk'&&!canRecheckRisk(item))continue;
   if(item.status==='vision'&&(!Scope.relaxed(item)||/^可能不是绘画/.test(item.reason||''))&&
@@ -57,12 +57,29 @@ function oldPreviews(planned){
  const enabled=new Set(planned.filter(s=>!s.review&&!Sessions.skipReason(s.site)).map(s=>s.site));
  const prior=rows.filter(r=>enabled.has(r.site)&&(r.status==='style'||r.status==='unknown'));
  if(!prior.length)return [];
- const groups=recheckGroups(prior),out=[];
- for(const source of groups){
-  if(out.length>=3)break;
-  out.push({...source,legacy:true,review:source.review.slice(0,1)});
+ const groups=recheckGroups(prior),out=new Map();
+ const pending=groups.map(source=>({source,rows:source.review.filter(r=>r.needsReview)})).filter(g=>g.rows.length);
+ let remaining=16;
+ function take(source,review){
+  if(!review.length)return;
+  if(!out.has(source.site))out.set(source.site,{...source,legacy:true,review:[]});
+  out.get(source.site).review.push(...review);remaining-=review.length;
  }
- return out;
+ // Spread restarts across sites. A lone site can use all 16 slots. Rotate
+ // excess sites between rounds instead of stranding the last ones.
+ if(pending.length){
+  const offset=(Number(prefs.reviewOffset)||0)%pending.length;
+  const turn=pending.slice(offset).concat(pending.slice(0,offset));
+  for(let i=0;remaining&&turn.some(g=>g.rows.length>i);i++){
+   for(const g of turn)if(remaining&&g.rows[i])take(g.source,[g.rows[i]]);
+  }
+  prefs.reviewOffset=(offset+1)%pending.length;
+ }
+ for(const source of groups){
+  if(!remaining||out.size>=3)break;
+  if(!out.has(source.site))take(source,source.review.slice(0,1));
+ }
+ return [...out.values()];
 }
 async function refresh(kind='daily',phrase='',supply=null) {
  if(kind==='personal'){
@@ -72,6 +89,20 @@ async function refresh(kind='daily',phrase='',supply=null) {
  if(busy&&typeof PersonalSupply!=='undefined'&&PersonalSupply.pending){
   await PersonalSupply.stop();
   if(busy)return null;
+ }
+ if(!busy&&EXT&&typeof ArtFocus!=='undefined'){
+  try{
+   const pin=kind==='daily'&&ArtFocus.current();
+   if(pin){
+    const focus=ArtFocus.target(pin);
+    return refreshRound('focus',pin.label,focus.tasks,null,false,{focus});
+   }
+   if(kind==='ref'&&Refs.study){
+    const tasks=Discovery.sources(prefs.range.sites,phrase,0,'any',true)
+     .map(r=>({...r,styleRequest:'any',topic:phrase}));
+    return refreshRound(kind,phrase,tasks);
+   }
+  }catch(e){toast(e.message);return null}
  }
  if(busy||!EXT||!['daily','artist'].includes(kind))return refreshRound(kind,phrase);
  let all,lead;
@@ -86,6 +117,7 @@ async function refresh(kind='daily',phrase='',supply=null) {
  const covered=s=>lead.includes(s)||lead.some(t=>t.priority&&t.site===s.site&&(t.url===s.url||t.actor&&t.actor===s.actor));
  const next=Priority.targets(first.people,kind==='artist').filter(s=>!covered(s));
  const queue=[...next,...all.filter(s=>!covered(s)&&!next.some(t=>t.url===s.url))];
+ if(!queue.length&&kind==='daily'&&rows.length)queue.push(...oldPreviews(all));
  return queue.length?refreshRound(kind,phrase,queue,first,false,vision):first;
 }
 async function refreshRound(kind,phrase,planned,first=null,leading=false,vision={},supply=null) {
@@ -100,21 +132,35 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
  }
  if(!EXT){openPanel('log');return null}
  const startedInRefs=Refs.active,lookupOnly=kind==='ref'||kind==='search'||!!supply;
+ let stay=true;
+ function showRound(){
+  if(startedInRefs&&Refs.active)Refs.close();
+  if(!Refs.active&&page!=='stars'){
+   TopSearch.clear();stay=false;page='gallery';chip='round';query.value='';sideAuthor='';tagFilter='';selected='';$('#scroll').scrollTop=0;
+  }
+ }
+ function emptyFocus(){
+  // Keep existing gallery items, not the old selection, when no result
+  // matched this IP or character. Cancellation leaves both intact.
+  prefs.roundIds=[];prefs.newIds=[];prefs.lastRoundKept=false;showRound();
+ }
  let sources;try{sources=planned||(kind==='review'?recheckGroups(listed(true,'filtered',false,true)):Scope.plan(kind,phrase))}catch(e){toast(e.message);return null}
+ // Apply even to saved subscriptions, artist redirects and manual retries.
+ if(!prefs.range.sites.includes('huaban'))sources=sources.filter(s=>s.site!=='huaban');
  if (!sources.length) {
   if(kind==='review'){toast('没有符合新规则的待复查作品');return}
   if (!manager.open) openPanel('feeds');
   toast('请先启用画师或添加订阅页面');
   return;
  }
- if(kind==='daily'&&!leading&&rows.length)sources=sources.concat(oldPreviews(sources));
+ if(kind==='daily'&&!leading&&rows.length&&!sources.some(s=>s.legacy))sources=sources.concat(oldPreviews(sources.concat(first?.log||[])));
  if (manager.open) manager.close();
  const log=sources.map(({name,site,discover,url,topic,styleRequest})=>({name,site,discover:!!discover,url,topic,styleRequest,error:'',note:'',read:0,admitted:0,failed:0,excluded:0,blocked:0,repeated:0}));
  const combined=first?[...first.log,...log]:log;
  // A stage may contain only one site even in an all-platform refresh.
  // Only a deliberate one-site scope (or a manually opened artist) is a retry.
  const stops=vision.stops||=new Map();
- const single=['daily','random','ref','subscriptions'].includes(kind)&&prefs.range.sites.length===1?
+ const single=['daily','focus','random','ref','subscriptions'].includes(kind)&&prefs.range.sites.length===1?
   prefs.range.sites[0]:kind==='artist'&&leading?'mihuashi':supply?.retrySite;
  const skip=source=>source.review&&!source.legacy?'':stops.get(source.site)||
   (source.site===single?'':Sessions.skipReason(source.site));
@@ -132,8 +178,9 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
    prefs.log=combined;prefs.lastKind=kind;prefs.last=Date.now();
    prefs.success=combined.filter(r=>!r.error&&r.read).length;
    prefs.lastRoundKept=!!(!lookupOnly&&!result.ids.length&&prefs.roundIds.length);
-   savePrefs();renderRound();
-   toast((result.ids.length?'保留优先画师结果':'已保留原有画廊')+' · 受限平台已跳过，可到「平台登录」复查');
+   if(kind==='focus'){emptyFocus();render()}else renderRound();
+   savePrefs();
+   toast((kind==='focus'?'定向刷新暂无结果':result.ids.length?'保留优先画师结果':'已保留原有画廊')+' · 受限平台已跳过，可到「平台登录」复查');
   }
   if(supply)result.error='来源暂时受限，可到「平台登录」复查';
   return result;
@@ -145,13 +192,13 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
  const meter=$('#meter div');
  const setProgress=(label,pct)=>{
   if (signal.aborted||supply) return;
-  progress=(leading?'优先画师 · ':first?'跨站刷新 · ':'')+label;
+  progress=(kind==='focus'?'定向 · '+phrase+' · ':leading?'优先画师 · ':first?'跨站刷新 · ':'')+label;
   meter.style.width=Math.round(pct)+'%';
   updateStatus();
  };
  const message=e=>e?.name==='TimeoutError'?'连接超时，请稍后重试':
   /failed to fetch|networkerror|load failed/i.test(e?.message)?'无法连接，请检查网络或平台登录状态':String(e?.message||'读取失败').slice(0,120);
- let result='',response=null,stay=true;
+ let result='',response=null;
  const recordRun=kept=>{
   if(supply)return;
   prefs.log=combined;prefs.lastKind=kind;prefs.last=Date.now();
@@ -187,7 +234,7 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
     }else{
      log.forEach(r=>{if(!r.skipped){r.done=true;r.error=error}});
      if(supply)return {ids:[],added:[],log,error};
-     recordRun(true);savePrefs();result=error;return;
+     recordRun(true);if(kind==='focus')emptyFocus();savePrefs();result=error;return;
     }
    }
   }
@@ -252,7 +299,8 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
    try {
     if(supply){
      if(!previous&&entry.supplied>=quota)return;
-     if(previous?.status==='ok'&&available.has(previous.fingerprint||previous.id)&&!['risk','skip','draft'].includes(status)){
+     if(previous?.status==='ok'&&available.has(previous.fingerprint||previous.id)&&!['risk','skip','draft','other'].includes(status)&&
+        MediaFilter.current(previous)&&previous.screenVersion===MediaFilter.stamp(item)){
       entry.repeated++;return;
      }
     }
@@ -264,11 +312,19 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
     }
     const next=await inspect(item,previous,model,signal,memo,kind==='review');
     if(signal.aborted)return;
+    if((next.status==='skip'||next.status==='other')&&previous?.status==='ok'&&(prefs.stars.includes(item.id)||prefs.boards?.some(b=>b.ids.includes(item.id)))){
+     // Do not delete an existing collection or reference-board copy on a new rating.
+     // It stays hidden from all discovery surfaces.
+     changes.set(item.id,{...previous,contentHold:next.reason||'已跳过敏感内容'});entry.blocked++;return;
+    }
+    if(vision.focus&&next.status==='ok'&&!vision.focus.matches(next)){
+     entry.excluded++;return;
+    }
     if(next.status==='draft'&&previous?.status==='ok'&&(prefs.stars.includes(item.id)||(prefs.boards||[]).some(b=>b.ids.includes(item.id)))){
      changes.set(item.id,{...previous,finishState:'draft'});entry.blocked++;return;
     }
     if (next.status==='failed') {
-     if(kind==='review')next.retryReview=true;
+     if(kind==='review'||item.needsReview)next.retryReview=true;
      entry.failed++;
      if (!entry.note) entry.note=next.reason;
      if(previous?.blob||previous?.cacheFile)return;
@@ -341,6 +397,11 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
       if(feed){item.source=feed.id;item.trusted=true}
      }
      if(!item.id||item.site!==source.site||Priority.retired(item)||Priority.blockedOrigin(item)||AccountKey.blocked(item,prefs.muted)||Dismiss.skipped(item)){log[index].blocked++;continue}
+     // A query page may contain unrelated suggestions. Do not download those
+     // unless the optional vision pass can supply missing subject evidence.
+     if(vision.focus&&(!model||Scope.relaxed(item))&&!vision.focus.matches(item)&&!old.has(item.id)){
+      log[index].excluded++;continue;
+     }
      const prior=jobs.get(item.id);
      if(source.legacy&&(prior||priorIds.has(item.id))){log[index].repeated++;continue}
      // inspect() judges each post. Only pre-judge if we must break a tie
@@ -348,7 +409,7 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
      const needsCheck=prior||priorIds.has(item.id)||['risk','vision'].includes(old.get(item.id)?.status)||supply&&old.has(item.id);
      const status=needsCheck?judge(item)[0]:'';
      if(prior&&!prior.status)prior.status=judge(prior.item)[0];
-     if(priorIds.has(item.id)&&!['skip','risk','draft'].includes(status)){log[index].repeated++;continue}
+     if(priorIds.has(item.id)&&!['skip','risk','draft','other'].includes(status)){log[index].repeated++;continue}
      if(!prior||weight[status]>weight[prior.status]){
       if(prior)log[prior.index].repeated++;
       else order[index].push(item.id);
@@ -389,8 +450,8 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
   if(supply&&!supply.active())return null;
   if(supply&&!changes.size)return {ids:[],added:[],log,throttled:[...throttled]};
   if(!changes.size&&!first?.ids?.length&&log.every(e=>e.error)){
-   recordRun(true);savePrefs();
-   result='本轮没有可用来源，已保留原有画廊 · 详见刷新记录';
+   recordRun(true);if(kind==='focus')emptyFocus();savePrefs();
+   result=(kind==='focus'?'定向刷新未读到可用来源':'本轮没有可用来源，已保留原有画廊')+' · 详见刷新记录';
    return {ids:[],added:[],people,log:combined,kind,throttled:[...throttled]};
   }
   setProgress('正在保存结果',98);
@@ -443,21 +504,19 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
   }
   prefs.seenPrints=[...history].slice(-1500);
   recordRun(!admitted.length);
+  if(kind==='focus'&&!admitted.length)emptyFocus();
   if(!lookupOnly&&admitted.length){
    prefs.newIds=added;
    let ordered=arrangeDiscovery(admitted,lookup,new Set(added));
    if(kind==='daily'&&typeof Taste!=='undefined')ordered=Taste.order(ordered,rows);
-   prefs.roundIds=kind==='daily'?Priority.order(ordered,rows,new Set(added)):ordered;
-   if(startedInRefs&&Refs.active)Refs.close();
-   if(!Refs.active&&page!=='stars'){
-    TopSearch.clear();stay=false;page='gallery';chip='round';query.value='';sideAuthor='';tagFilter='';selected='';$('#scroll').scrollTop=0;
-   }
+   prefs.roundIds=['daily','focus'].includes(kind)?Priority.order(ordered,rows,new Set(added)):ordered;
+   showRound();
   }
   response={ids:admitted,added,log:combined,kind,people,throttled:[...throttled]};
   savePrefs();
   const failures=combined.filter(r=>!r.skipped&&(r.error||r.failed)).length;
   const skipped=new Set(combined.filter(r=>r.skipped).map(r=>r.site)).size;
-  result=(!prefs.success?'未读到公开作品':lookupOnly?'筛选后 '+admitted.length+' 幅候选':('入选 '+admitted.length+' 幅 · 新增 '+added.length+' 幅'))+
+  result=(kind==='focus'?'定向 · '+phrase+' · ':'')+(!prefs.success?'未读到公开作品':lookupOnly?'筛选后 '+admitted.length+' 幅候选':kind==='focus'&&!admitted.length?'未匹配到指定作品或角色':('入选 '+admitted.length+' 幅 · 新增 '+added.length+' 幅'))+
    (prefs.lastRoundKept?' · 保留上次发现':'')+
    (skipped?' · 已跳过 '+skipped+' 个受限平台':'')+
    (failures?' · '+failures+' 个来源有异常，详见刷新记录':'')+(!storageOK?' · 本次仅在当前页面保留':'');

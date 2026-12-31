@@ -4,7 +4,8 @@ let latestRun=null;
 // screened bytes already in memory or on disk, never a remote artwork URL.
 function roundPreview(kind,signal){
  if(kind==='review'||kind==='ref'&&!$('#refTray').hidden)return null;
- const queryPlan=kind==='search'?Keywords.prepare(query.value):kind==='ref'?Keywords.prepare($('#prompt').value):null;
+ const queryPlan=kind==='search'?Keywords.prepare(query.value):kind==='ref'?
+  (typeof ArtFocus==='undefined'?Keywords.prepare:ArtFocus.reference)($('#prompt').value):null;
  const strip=document.createElement('section'),items=new Map();
  strip.style.cssText='flex:1 0 100%;min-width:0;display:flex;align-items:stretch;gap:6px;overflow:hidden;margin-top:5px';
  strip.setAttribute('aria-label','已通过筛选的作品预览');
@@ -62,7 +63,7 @@ function roundPreview(kind,signal){
 function statsPanel(){
  if(!EXT)return '<div class="box"><b>请双击 ArtMika.exe</b></div>';
  if(!prefs.last)return '<div class="box"><b>还没有平台记录</b><p>点击顶部刷新按钮，或在「找参考」中输入检索词。</p></div>';
- const logs=prefs.log||[],sum=k=>logs.reduce((a,e)=>a+(+e[k]||0),0),label={artist:'画师定向找图',review:'重新筛选',ref:'联网找参考',search:'全平台搜索',daily:'全平台刷新',random:'随机发现',subscriptions:'订阅'}[prefs.lastKind]||'来源刷新';
+ const logs=prefs.log||[],sum=k=>logs.reduce((a,e)=>a+(+e[k]||0),0),label={artist:'画师定向找图',focus:'IP / 角色定向刷新',review:'重新筛选',ref:'联网找参考',search:'全平台搜索',daily:'全平台刷新',random:'随机发现',subscriptions:'订阅'}[prefs.lastKind]||'来源刷新';
  return '<div class="box"><b>'+label+' · '+new Set(logs.map(e=>e.site)).size+' 个平台</b><p>读取 '+sum('read')+' 张，入选 '+sum('admitted')+' 张。其他偏好未匹配 '+sum('excluded')+' 张，其他拦截 '+sum('blocked')+' 张，重复 '+sum('repeated')+' 张，图片或复核失败 '+sum('failed')+' 张。</p><p>不同站点可能出现同图，主界面按文件内容去重。点击下方的来源名可以到原站核对。</p></div>';
 }
 function renderRound(){

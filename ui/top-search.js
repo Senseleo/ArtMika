@@ -21,7 +21,7 @@ const TopSearch=(()=>{
   const local=page==='stars',label=local?'搜索本地收藏':'全平台搜索';
   form.classList.toggle('localQuery',local);
   document.body.classList.toggle('searchResults',!!current);
-  form.title=local?'本机识别画面内容，同时检索作品、画师、备注和 #标签':'按回车搜索全部 '+Discovery.sites.length+' 个平台，支持 -排除词';
+  form.title=local?'本机识别画面内容，同时检索作品、画师、备注和 #标签':'按回车搜索全部 '+Discovery.searchSites().length+' 个平台，支持 -排除词';
   button.title=local?'聚焦收藏搜索框':'全平台搜索 · 回车';
   button.setAttribute('aria-label',button.title);
   query.setAttribute('aria-label',label);
@@ -30,8 +30,8 @@ const TopSearch=(()=>{
   if(!current)return;
   $('#onlineTitle').textContent='“'+current.term+'”';
   $('#onlineTitle').title=current.term;
-  $('#onlineStatus').textContent=current.loading?'正在搜索 '+Discovery.sites.length+' 个平台…':current.error||
-    (Discovery.sites.length+' 个平台 · '+shown.length+' 幅'+(current.restricted?' · '+current.restricted+' 站受限':''));
+  $('#onlineStatus').textContent=current.loading?'正在搜索 '+Discovery.searchSites().length+' 个平台…':current.error||
+    (Discovery.searchSites().length+' 个平台 · '+shown.length+' 幅'+(current.restricted?' · '+current.restricted+' 站受限':''));
   $('#exitOnline').textContent=current.loading?'取消搜索':'退出搜索';
  }
  async function submit(){

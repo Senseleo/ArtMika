@@ -1,11 +1,28 @@
 'use strict';
 const Scope=(()=>{
  const language={jp:'日系二次元',kr:'韩系二次元',any:'不限画风'};
- const initial=()=>({sites:[...Discovery.sites],styles:['jp','kr'],topics:Discovery.topics.map((_,i)=>i),custom:[],enabledCustom:[],extra:true,edition:38,keepSubjects:true,pixivOpen:false,peopleFirst:true,finishedOnly:true});
+ const standardSites=()=>Discovery.sites.filter(k=>k!=='huaban');
+ const initial=()=>({sites:standardSites(),styles:['jp','kr'],topics:Discovery.topics.map((_,i)=>i),custom:[],enabledCustom:[],extra:true,edition:38,keepSubjects:true,pixivOpen:false,peopleFirst:true,finishedOnly:true,huabanConsent:false,topicCount:Discovery.topics.length});
  if(!prefs.range){prefs.range=initial();prefs.prints=false}
  prefs.range.enabledCustom??=[...prefs.range.custom];
  const cfg=()=>prefs.range;
  function upgrade(){
+  let changed=upgradeRange();
+  const c=cfg();
+  // 4.2 enabled this provider by default. Require one explicit opt-in for
+  // the new unverified mode, without touching other site preferences.
+  if(c.huabanConsent!==true&&c.sites.includes('huaban')){
+   c.sites=c.sites.filter(x=>x!=='huaban');
+   if(!c.sites.length)c.sites=standardSites();
+   changed=true;
+  }
+  if(c.topics.length===19&&!c.topicCount&&Array.from({length:19},(_,i)=>i).every(i=>c.topics.includes(i))){
+   c.topics=initial().topics;changed=true;
+  }
+  if(!c.topicCount){c.topicCount=Discovery.topics.length;changed=true}
+  return changed;
+ }
+ function upgradeRange(){
   const c=cfg();
   if(c.edition>=38)return;
   if(c.edition===35){
@@ -33,7 +50,27 @@ const Scope=(()=>{
   c.pixivOpen=false;c.peopleFirst=true;c.finishedOnly=true;c.edition=38;
   return true;
  }
- function relaxed(r){return Priority.known(r)||r.site==='pixiv'&&cfg().pixivOpen===true}
+ // Only consider engagement counters attached to a work, never the artist's
+ // follower totals, number of views, or an unrelated number in its title.
+ function popularPixiv(r){
+  return r.site==='pixiv'&&[r.likeCount,r.bookmarkCount].some(v=>Number.isSafeInteger(v)&&v>=1000);
+ }
+ const commission=/约稿|約稿|稿件|委[托託]|依頼(?:絵|品|募集|受付)|ご依頼|リクエスト(?:絵|募集|受付)|(?:^|[^a-z])(?:skeb|commissions?|commissioned)(?![a-z])/i;
+ const background=/(?:背景|[场場]景|[风風]景)(?:[练練][习習]|[临臨]摹|習作|美[术術]|練習|速写)|\b(?:background|environment|landscape) (?:practice|sketch(?:es)?|stud(?:y|ies))\b/i;
+ function publication(r){
+  if(r.site!=='pixiv'&&r.site!=='xiaohongshu')return '';
+  if(r.ambiguous||AccountKey.blocked(r,prefs.muted))return '';
+  const px=r.site==='pixiv',site=px?'pixiv':'小红书';
+  if(popularPixiv(r))return 'pixiv · 单幅作品获赞或收藏达千次';
+  const account=nativeAuthor(r);
+  const work=[r.title,r.text,...(Array.isArray(r.hashtags)?r.hashtags:[])].join('\n');
+  if(commission.test(work)||px&&commission.test(r.author||''))return site+' · '+(account?'站内账号 · ':'')+'约稿或委托线索';
+  if(!px&&background.test(work))return '小红书 · '+(account?'站内账号 · ':'')+'背景练习';
+  if(account)return site+' · 已定位站内作者主页';
+  if(px&&/^https:\/\/(?:(?:www|m)\.)?pixiv\.net\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?artworks\/[1-9]\d*\/?(?:[?#]|$)/i.test(r.url||''))return 'pixiv · 已定位原站作品页';
+  return '';
+ }
+ function relaxed(r){return r.site==='huaban'||Priority.known(r)||r.site==='pixiv'&&cfg().pixivOpen===true||!!publication(r)}
  // A site's own byline is sufficient for style and hand-drawing evidence.
  // This never promotes a same-name cross-site match or weakens AI screening.
  function nativeAuthor(r){
@@ -44,7 +81,7 @@ const Scope=(()=>{
   return true;
  }
  function subject(r){
-  if(cfg().keepSubjects===false||r.site==='prints')return '';
+  if(cfg().keepSubjects===false||r.site==='prints'||r.site==='huaban')return '';
   const label=Subject.label(r);
   if(!label||['二次元创作','原画设计'].includes(label)&&cfg().styles.length===1&&!cfg().styles.includes('any'))return '';
   return label;
@@ -67,6 +104,7 @@ const Scope=(()=>{
  }
  // Style is a discovery and ranking preference, never an admission rule.
  function styleBias(item){
+  if(item.site==='huaban')return 0;
   const selected=cfg().styles;
   if(selected.includes('any'))return 0;
   const k=styleOf(item);
@@ -104,7 +142,7 @@ const Scope=(()=>{
  function plan(kind,phrase='',supplySites=[]){
   const webSearch=kind==='search',supply=kind==='personal';
   const {sites,styles:looks,topics,enabledCustom,extra}=cfg(),tasks=[];
-  const chosen=webSearch?Discovery.sites:supply?supplySites.filter(k=>sites.includes(k)&&Discovery.sites.includes(k)):sites;
+  const chosen=webSearch?Discovery.searchSites():supply?supplySites.filter(k=>sites.includes(k)&&Discovery.sites.includes(k)):sites;
   if(webSearch)kind='ref';
   if(kind==='subscriptions')return activeSubscriptions();
   const allTopics=[...new Set([...topics.filter(i=>Discovery.topics[i]),...(enabledCustom||[])])];
@@ -155,13 +193,15 @@ const Scope=(()=>{
   const c=cfg(),list=(key,entries)=>'<div class="rangeTags">'+entries.map(([value,label])=>'<button data-rangekey="'+key+'" data-value="'+esc(value)+'" aria-pressed="'+c[key].includes(value)+'">'+(c[key].includes(value)?'✓ ':'')+esc(label)+'</button>').join('')+'</div>';
   panel.innerHTML='<div class="rangeTitle"><h3>刷新和找参考的平台</h3><button class="link" data-range="all">全选平台</button></div>'+
    list('sites',Discovery.sites.map(k=>[k,SITES[k].name]))+
-   '<p>一键刷新和找参考使用这里勾选的平台。刷图页顶部搜索会查所有平台，收藏页只搜本地。</p>'+
+   '<p>刷新和找参考使用勾选的平台。顶部联网搜索覆盖常规平台，花瓣需单独确认开启。收藏页只搜本地。</p>'+
+   (c.sites.includes('huaban')?'<p class="uncheckedSource">花瓣平台无AI模糊，无来源追溯。请自行审评。</p>':'')+
+   (typeof ArtFocus!=='undefined'?ArtFocus.rangeHTML():'')+
    '<h3>作品偏好</h3>'+
    '<label class="row"><div><b>优先角色和人物</b><p>一键刷新时，约七成平台搜索已选的人物题材。只选场景等其他题材时，仍按你的选择刷新。</p></div><input id="peopleFirst" type="checkbox" '+(c.peopleFirst!==false?'checked':'')+'></label>'+
    '<label class="row"><div><b>过滤低完成度作品</b><p>根据可用线索跳过草稿、未完成稿等作品。完成度判断可能有误，可在这里关闭。</p></div><input id="finishedOnly" type="checkbox" '+(c.finishedOnly!==false?'checked':'')+'></label>'+
    '<h3>画风偏好</h3><p>只影响搜索词和推荐顺序。其他画风和未标画风的作品也会保留。</p>'+list('styles',Object.entries(language))+
    '<label class="row"><div><b>优先 IP、怪物、游戏原画与动作设计</b><p>优先推荐这些题材，关闭后仍能看到相关作品。</p></div><input id="keepSubjects" type="checkbox" '+(c.keepSubjects!==false?'checked':'')+'></label>'+
-   '<label class="row"><div><b>进一步放宽 pixiv 筛选</b><p>开启后，pixiv 只根据明确的 AI 标记及文件风险进行 AI 拦截。</p></div><input id="pixivOpen" type="checkbox" '+(c.pixivOpen===true?'checked':'')+'></label>'+
+   '<label class="row"><div><b>进一步放宽 pixiv 筛选</b><p>已有作品出处、千赞或千收藏、委托或优先画师线索时自动放宽。开启后其余 pixiv 作品也适用。仍检查平台 AI 标记、生成线索和文件风险。</p></div><input id="pixivOpen" type="checkbox" '+(c.pixivOpen===true?'checked':'')+'></label>'+
    '<div class="rangeTitle"><h3>刷新题材</h3><button class="link" data-range="topics">全部题材</button></div>'+
    '<div class="rangeSolo"><label for="onlyTopic">只刷一个题材</label><select id="onlyTopic"><option value="-1">切换到单个题材…</option>'+[...Discovery.topics.map(t=>t.zh),...c.custom].map((x,i)=>'<option value="'+i+'">'+esc(x)+'</option>').join('')+'</select></div>'+
    list('topics',Discovery.topics.map((t,i)=>[i,t.zh]))+
@@ -189,8 +229,11 @@ const Scope=(()=>{
   const b=e.target.closest('button');if(!b)return;
   const key=b.dataset.rangekey,op=b.dataset.range,c=cfg();
   if(op==='shuffle'){manager.close();refresh('random');return}
-  if(op==='reset')prefs.range={...initial(),custom:c.custom};
-  else if(op==='all')c.sites=[...Discovery.sites];
+  if(op==='reset'){prefs.range={...initial(),custom:c.custom};if(chip==='huaban')chip='all'}
+  else if(op==='all'){
+   if(!c.sites.includes('huaban')){Screening.askHuaban(c,true);return}
+   c.sites=[...Discovery.sites];
+  }
   else if(op==='topics'){c.topics=initial().topics;c.enabledCustom=[...c.custom]}
   else if(b.dataset.del!==undefined){
    const keep=c.enabledCustom.filter(v=>v!==c.custom[+b.dataset.del]);
@@ -199,10 +242,15 @@ const Scope=(()=>{
    c.custom.splice(+b.dataset.del,1);
   }else if(key){
    const v=key==='topics'?+b.dataset.value:b.dataset.value;
+   if(key==='sites'&&v==='huaban'&&!c.sites.includes(v)){Screening.askHuaban(c,false);return}
    let next=c[key].includes(v)?c[key].filter(x=>x!==v):[...c[key],v];
    if(key==='styles'&&next.includes('any'))next=v==='any'?['any']:next.filter(x=>x!=='any');
    if(!next.length&&!(key==='topics'&&c.enabledCustom.length)&&!(key==='enabledCustom'&&c.topics.length))return toast('这组至少保留一项');
    c[key]=next;
+   if(key==='sites'&&!next.includes('huaban')){
+    c.huabanConsent=false;
+    if(chip==='huaban')chip='all';
+   }
   }else return;
   update();
  });
@@ -214,5 +262,5 @@ const Scope=(()=>{
   if(c.custom.length>=24)return toast('已添加 24 个题材，请先移除一项');
   c.custom.push(v);c.enabledCustom.push(v);update();
  });
- return {upgrade,relaxed,nativeAuthor,subject,plan,grant,draw,styleBias,styleLabel,caption,sites,styles,activeSubscriptions};
+ return {upgrade,relaxed,popularPixiv,publication,nativeAuthor,subject,plan,grant,draw,styleBias,styleLabel,caption,sites,styles,activeSubscriptions};
 })();
