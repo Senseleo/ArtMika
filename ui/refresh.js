@@ -40,7 +40,8 @@ function recheckGroups(pool=rows){
  const active=new Set([...subscriptions().map(s=>s.id),...Discovery.sites.map(s=>'discover:'+s)]);
  for(const item of pool){
   if(item.clearedReason||Priority.retired(item)||!enabled.has(item.site)||!active.has(item.source)||!item.image||Dismiss.reason(item))continue;
-  if(!['unknown','style','vision','risk','failed','other','draft'].includes(item.status))continue;
+  const retryCache=item.status==='ok'&&item.screenRetry&&MediaFilter.pending(item);
+  if(!retryCache&&!['unknown','style','vision','risk','failed','other','draft'].includes(item.status))continue;
   if(item.status==='risk'&&!canRecheckRisk(item))continue;
   if(item.status==='vision'&&(!Scope.relaxed(item)||/^可能不是绘画/.test(item.reason||''))&&
      (typeof Screening==='undefined'||Screening.on||/^可能不是绘画/.test(item.reason||'')))continue;
@@ -215,7 +216,7 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
   setProgress('正在打开平台来源',1);
   signal.throwIfAborted();
   let model='';
-  if (prefs.vision&&eligible.some(s=>!Scope.relaxed(s))) {
+  if (prefs.vision&&eligible.some(s=>s.site!=='huaban')) {
    setProgress('正在检查本机视觉模型',1);
    try {
     // The two stages of one daily refresh use the same verified local model.
@@ -229,8 +230,8 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
    catch (e) {
     signal.throwIfAborted();
     const error='视觉复筛未就绪 · '+message(e);
-    if(eligible.some(s=>Scope.relaxed(s))){
-     sources.forEach((s,i)=>{if(!log[i].skipped&&!Scope.relaxed(s))log[i].error=error});
+    if(eligible.some(s=>s.site==='huaban')){
+     sources.forEach((s,i)=>{if(!log[i].skipped&&s.site!=='huaban')log[i].error=error});
     }else{
      log.forEach(r=>{if(!r.skipped){r.done=true;r.error=error}});
      if(supply)return {ids:[],added:[],log,error};
@@ -300,12 +301,12 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
     if(supply){
      if(!previous&&entry.supplied>=quota)return;
      if(previous?.status==='ok'&&available.has(previous.fingerprint||previous.id)&&!['risk','skip','draft','other'].includes(status)&&
-        MediaFilter.current(previous)&&previous.screenVersion===MediaFilter.stamp(item)){
+        (!model||item.site==='huaban'||previous.vision===model)&&MediaFilter.current(previous)&&previous.screenVersion===MediaFilter.stamp(item)){
       entry.repeated++;return;
      }
     }
     // Signed CDN links change. Keep past rejections tied to the post, not its URL.
-    if (status!=='skip' && ((previous?.status==='risk'&&!canRecheckRisk(previous)) || (previous?.status==='vision'&&!Scope.relaxed(item) && model && previous.vision===model && status!=='risk'&&
+    if (status!=='skip' && ((previous?.status==='risk'&&!canRecheckRisk(previous)) || (previous?.status==='vision'&&item.site!=='huaban' && model && previous.vision===model && status!=='risk'&&
        (typeof Screening==='undefined'||Screening.on||/^可能不是绘画/.test(previous.reason||''))))){
      entry.blocked++;
      return;
@@ -399,7 +400,7 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
      if(!item.id||item.site!==source.site||Priority.retired(item)||Priority.blockedOrigin(item)||AccountKey.blocked(item,prefs.muted)||Dismiss.skipped(item)){log[index].blocked++;continue}
      // A query page may contain unrelated suggestions. Do not download those
      // unless the optional vision pass can supply missing subject evidence.
-     if(vision.focus&&(!model||Scope.relaxed(item))&&!vision.focus.matches(item)&&!old.has(item.id)){
+     if(vision.focus&&(!model||item.site==='huaban')&&!vision.focus.matches(item)&&!old.has(item.id)){
       log[index].excluded++;continue;
      }
      const prior=jobs.get(item.id);

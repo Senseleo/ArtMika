@@ -3,6 +3,32 @@
 // The same CLIP image vector also drives reference search and categorization.
 const MediaFilter=(()=>{
  const prompts={
+  "magnet": "a photo of collectible pins and fridge magnets, colorful souvenirs on a table",
+  "plastic": "a photograph of packaged anime merchandise in clear plastic on a wooden desk",
+  "souvenir": "a photo of a small Japanese wooden souvenir plaque on a table, a pen next to it",
+  "things": "a close up photo of physical merchandise, toys, keychains or accessories",
+  "pinArt": "a clean digital design sheet of stickers and enamel pin illustrations",
+  "club": "a fitness photo of a man working out at a gym",
+  "fit": "a full body photo of a real person in sportswear posing for the camera",
+  "gym": "a photograph of a muscular person taking a gym selfie",
+  "anatomyFit": "a figure drawing or digital painting of a muscular athlete, character anatomy art",
+  "tcg": "a photo of a physical trading card on a table, card borders, small text and stats",
+  "alter": "a photo of a hand painted altered collectible trading card on a desk",
+  "card": "a printed Japanese trading card with card name, stats, game rules, icons and text",
+  "cardUI": "a digital game user interface with a card frame and icons",
+  "illus": "a full bleed digital fantasy painting for a trading card with no border or text",
+  "words": "a poster with a large Chinese headline superimposed on a picture",
+  "thumb": "a clickbait video thumbnail with big Chinese captions outlined in black",
+  "clean": "a clean illustration of anime characters with a detailed background, no text",
+  "festival": "a candid photo of a Japanese outdoor festival, a stage and audience",
+  "event": "an event photograph of a crowd and a live performance",
+  "tour": "a vacation photograph of sightseeing at a Japanese shrine",
+  "diary": "a blog post thumbnail with the date in large numbers over a manga panel",
+  "diary2": "a Japanese manga diary cover with text and a large date",
+  "voxel": "an unfinished blocky pixel art mockup on a plain gray backdrop",
+  "sheet": "a sprite sheet of detailed pixel art game icons on a flat background",
+  "sketchPix": "a low detail pixel art sprite, rough blocky shapes and large empty space",
+  "iso": "a tiny isometric pixel art object on an empty background",
   "tweet": "a screenshot of a tweet on twitter with text, a profile picture, and social media buttons",
   "text": "a screenshot of a social media post, text only, paragraphs on a plain background",
   "notice": "a photograph of a handwritten Japanese sign with a message and small doodles",
@@ -53,12 +79,40 @@ const MediaFilter=(()=>{
   '-7':'展位或周边陈列实拍',
   '-8':'日常物品或设备实拍',
   '-9':'城市街景或建筑实拍',
-  '-10':'低清黑白网点头像'
+  '-10':'低清黑白网点头像',
+  '-11':'周边、纪念品或小物实拍',
+  '-12':'实体卡牌或手绘改卡实拍',
+  '-13':'真人运动或健身照',
+  '-14':'活动现场或旅行摄影',
+  '-15':'大字教程或图文封面',
+  '-16':'创作日记封面',
+  '-17':'疑似低完成度像素小稿'
  };
  const reason=code=>reasons[code]||'';
- const stamp=r=>'2/'+PostFilter.hint(r);
+ const stamp=r=>'3/'+PostFilter.hint(r);
  const current=r=>!!r.photoScreen&&r.screenVersion===stamp(r);
  const eligible=r=>!r.disk&&r.site!=='local'&&r.site!=='prints';
+ // Keep saved works accessible while older thumbnails wait for a local check.
+ const pending=r=>eligible(r)&&r.status==='ok'&&!r.contentHold&&!(r.photoScreen<0)&&
+  /^[0-9a-f]{64}\.(?:jpe?g|png|bmp|avif|gif|webp)$/.test(r.cacheFile)&&!current(r)&&!PostFilter.reason(r);
+
+ // Confirm a mostly empty neutral backdrop on a visually rough pixel study.
+ // Ignore outer overlays and transparent sprite canvases.
+ function sparseStudy(img){
+  const c=document.createElement('canvas');
+  c.width=c.height=96;
+  const g=c.getContext('2d',{willReadFrequently:true});
+  g.drawImage(img,0,0,96,96);
+  const data=g.getImageData(0,0,96,96).data;
+  let flat=0,total=0;
+  for(let y=4;y<86;y++)for(let x=4;x<92;x++){
+   const i=4*(y*96+x),v=data[i+1];
+   total++;
+   if(data[i+3]<245||v<40||v>221||Math.abs(data[i]-v)>9||Math.abs(data[i+2]-v)>9)continue;
+   if(Math.abs(v-data[i+5])<=3&&Math.abs(v-data[i+385])<=3)flat++;
+  }
+  return flat>total*.44;
+ }
 
  // Narrow the low-detail rule to coarse, two-tone, regularly dithered faces.
  // A monochrome drawing, a small thumbnail or a pixel-art label is insufficient.
@@ -97,6 +151,26 @@ const MediaFilter=(()=>{
   const ink=Math.max(basic,s.line,s.comics);
   const art=Math.max(ink,s.pixel,s.ui,s.vintage,s.prop);
   const adj=key=>hint===key?9:0;
+  const drawing=Math.max(art,s.anime,s.clean,s.illus);
+  const card=Math.max(s.card,s.alter);
+  if(card>=276-adj('card')&&s.tcg>=242-adj('card')&&s.alter>=256-adj('card')&&
+     card-Math.max(drawing,s.cardUI)>=14-adj('card'))return -12;
+  const goods=Math.max(s.magnet,s.plastic,s.things);
+  if(goods>=253-adj('merch')&&Math.min(s.magnet,s.plastic,s.things)>=238-adj('merch')&&
+     goods-Math.max(drawing,s.pinArt,s.cardUI)>=13-adj('merch'))return -11;
+  if(s.souvenir>=281-adj('merch')&&Math.max(s.plastic,s.things)>=238&&
+     s.souvenir-Math.max(drawing,s.pinArt)>=21-adj('merch'))return -11;
+  const sports=Math.max(s.club,s.gym,s.fit);
+  if(sports>=251-adj('fitness')&&Math.min(s.club,s.gym)>=224&&s.fit>=224&&
+     s.snap>=215&&sports-Math.max(drawing,s.anatomyFit,s.painted)>=19-adj('fitness'))return -13;
+  const event=Math.max(s.festival,s.event,s.tour);
+  if(event>=267-adj('photo')&&Math.min(s.festival,Math.max(s.event,s.tour))>=226-adj('photo')&&
+     Math.max(s.outdoor,s.person,s.photo)>=199&&event-Math.max(drawing,s.bg,s.scene)>=25-adj('photo'))return -14;
+  if(s.words>=273-adj('cover')&&Math.max(s.phone,s.document)>=247-adj('cover')&&s.thumb>=219-adj('cover')&&
+     s.words-Math.max(drawing,s.bg)>=13-adj('cover'))return -15;
+  if(s.diary>=279&&s.diary2>=249&&s.comics>=233&&s.diary-drawing>=10)return -16;
+  if(s.sketchPix>=280&&s.pixel>=254&&Math.min(s.iso,s.voxel)>=252&&
+     s.sketchPix-Math.max(s.sheet,s.ui,s.bg,s.scene,s.clean)>=15)return -17;
   if(Math.max(s.tweet,s.text)>=262-adj('post')&&Math.min(s.tweet,s.text)>=232&&
      Math.max(s.tweet,s.text)-art>=14-adj('post'))return -3;
   if(s.map>=252-adj('diagram')&&s.chart>=249-adj('diagram')&&
@@ -132,12 +206,12 @@ const MediaFilter=(()=>{
  }
  async function check(r,img,s,baseline){
   const code=decide(s,PostFilter.hint(r),baseline);
-  if(code!==-10)return code;
+  if(code!==-10&&code!==-17)return code;
   if(!img){
    if(!/^[a-f0-9]{64}\.(?:jpg|jpeg|png|bmp|avif|gif|webp)$/.test(r.cacheFile))return baseline;
    img=new Image();img.src=workURL(r);await img.decode();
   }
-  return coarse(img)?code:baseline;
+  return (code===-17?sparseStudy(img):coarse(img))?code:baseline;
  }
- return Object.freeze({prompts:Object.freeze(prompts),reason,current,stamp,eligible,check});
+ return Object.freeze({prompts:Object.freeze(prompts),reason,current,stamp,eligible,pending,check});
 })();

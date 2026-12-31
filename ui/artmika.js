@@ -146,7 +146,7 @@ const ArtMika=(()=>{
  $('#dayPicks').onclick=()=>{
   // A saved HD copy may have a different fingerprint from the rejected preview.
   const held=new Set();
-  for(const r of rows)if(r.contentHold||r.photoScreen<0||r.status==='other'||PostFilter.reason(r)){
+  for(const r of rows)if(r.contentHold||r.photoScreen<0||r.status==='other'||PostFilter.reason(r)||MediaFilter.pending(r)){
    held.add(r.id);if(r.fingerprint)held.add(r.fingerprint);
   }
   const shelf=listed(false,'stars',true).filter(r=>r.disk&&(r.site!=='huaban'||huabanEnabled())&&!violentContent(r)&&!Dismiss.reason(r)&&!Priority.blockedOrigin(r)&&

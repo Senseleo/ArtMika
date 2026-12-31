@@ -62,6 +62,7 @@ function hidden(r,keepSaved=false){
  if(!keepSaved&&r.photoScreen<0)return MediaFilter.reason(r.photoScreen)||r.reason||'非画作';
  if(!keepSaved&&r.status==='ok'){
   const nonArt=PostFilter.reason(r);if(nonArt)return nonArt;
+  if(MediaFilter.pending(r))return r.screenRetry?'图片复查未完成，请检查本机 Vision 文件夹后重试':'等待本机图片复查';
  }
  if(Priority.retired(r))return keepSaved&&r.status==='ok'?'':'旧版条目';
  if(!keepSaved&&Priority.blockedOrigin(r))return '已屏蔽米画师来源账号';
@@ -74,13 +75,13 @@ function hidden(r,keepSaved=false){
   const [status,reason]=judge(r);if(status!=='ok')return reason;
  }
  if(r.trusted&&!prefs.feeds.some(f=>f.id===r.source&&f.trust)){const [status,reason]=judge({...r,trusted:false});if(status!=='ok')return reason}
- if(prefs.vision&&r.site!=='huaban'&&!Scope.relaxed(r)&&r.vision!==prefs.vision)return '尚未通过本机视觉复筛';
+ if(!keepSaved&&prefs.vision&&MediaFilter.eligible(r)&&r.vision!==prefs.vision)return '尚未通过本机视觉复筛';
  return '';
 }
 // Share the expensive moderation checks between the counters, filter and cards
 // for this render only. The next render always reads current preferences.
 function showRecord(r,reason){
- return !!reason&&reason!==r.clearedReason&&(r.site!=='huaban'||huabanEnabled());
+ return !!reason&&reason!=='等待本机图片复查'&&reason!==r.clearedReason&&(r.site!=='huaban'||huabanEnabled());
 }
 function listingScope(){
  const ids=new Set([...subscriptions().map(s=>s.id),...Discovery.sites.map(s=>'discover:'+s)]);
@@ -94,7 +95,11 @@ function listingScope(){
  return {ids,favorites,retained,reason};
 }
 const artistOrder=new Intl.Collator('zh-CN');
+// Old gallery snapshots could contain a removed sidebar category. Keep the
+// actual platform, author, favorites and tag choices independent of that state.
+function galleryChip(k){return typeof k==='string'&&!k.startsWith('kind:')?k:'all'}
 function listed(refine=false,section=page,unfiltered=false,duplicates=false,skipTags=false,scope=listingScope()){
+ const currentChip=galleryChip(chip);
  const {ids,favorites,retained,reason}=scope,board=Studio.current();
  const member=section==='board'?new Map((board?.ids||[]).map((id,i)=>[id,i])):null;
  const recent=refine&&chip==='round'?new Map(prefs.roundIds.map((id,i)=>[id,i])):null;
@@ -109,7 +114,7 @@ function listed(refine=false,section=page,unfiltered=false,duplicates=false,skip
  if(section==='gallery'&&!online&&!web)pool=pool.filter(r=>r.site==='prints'?prefs.prints:ids.has(r.source));
  if(web)pool=TopSearch.filter(pool);
  if(online)pool=pool.filter(r=>Refs.contains(r.id));
- if(refine)pool=pool.filter(r=>(recent?recent.has(r.id):fresh?fresh.has(r.id):chip==='all'||r.site===chip||globalThis.Categories?.matches(r,chip))&&(!sideAuthor||r.author===sideAuthor)&&(skipTags||!tagFilter||TagSearch.match(r,tagFilter)));
+ if(refine)pool=pool.filter(r=>(recent?recent.has(r.id):fresh?fresh.has(r.id):currentChip==='all'||r.site===currentChip)&&(!sideAuthor||r.author===sideAuthor)&&(skipTags||!tagFilter||TagSearch.match(r,tagFilter)));
  if(section!=='stars')pool=pool.filter(r=>section==='filtered'?showRecord(r,reason(r)):section==='board'?!hidden(r,true):!reason(r));
  const terms=unfiltered||section!=='stars'||page!=='stars'?[]:query.value.trim().normalize('NFKC').toLowerCase().split(/\s+/).filter(Boolean);
  if(terms.length)pool=pool.filter(TagSearch.localFilter(terms));
@@ -282,6 +287,7 @@ function updateMenu(node,html){
  node.innerHTML=html;menuHTML.set(node,html);
 }
 function render(){
+ chip=galleryChip(chip);
  const scope=listingScope(),every=listed(false,'gallery',true,true,false,scope),all=distinctArt(every);
  // Vault.shelf already deduplicates its result. Its sidebar needs no resort.
  const favorites=scope.favorites;
@@ -304,11 +310,11 @@ function render(){
  updateMenu(nav,[['gallery','全部作品',all.length,'big'],['round','上次发现',howMany(prefs.roundIds),'shuffle'],['new','本次新增',howMany(prefs.newIds),'history'],['stars','我的收藏',stars.length,'heart'],['filtered','拦截记录',blocked,'shield']].map(([k,name,n,g])=>rowButton(k,name,n,icon(g,17),['new','round'].includes(k)?chip===k:!Refs.active&&!TopSearch.active&&page===k&&chip==='all'&&!sideAuthor)).join(''));
  updateMenu($('#chips'),Object.keys(SITES).filter(k=>!SITES[k].archived).filter(k=>k!=='prints'||(prefs.prints&&prefs.range.styles.includes('any'))).map(k=>rowButton(k,k==='huaban'&&!huabanEnabled()?'花瓣 · 未开启':SITES[k].name,sources.get(k)?.size||0,'<i class="mark '+k+'">'+marks[k]+'</i>',chip===k,'chip')).join(''));
  renderAuthors(counts);
- globalThis.Categories?.render(every);
+ globalThis.Categories?.prepareTags(every);
  const home=page==='gallery'&&chip==='all'&&!sideAuthor&&!tagFilter&&!TopSearch.active&&!Refs.active;
  shown=Refs.rank(home?all:listed(true,page,false,false,false,scope));TopSearch.sync();
  Studio.renderBoards();
- $('#headline').textContent=TopSearch.active?'搜索结果':Refs.active?'找参考':page==='board'?Studio.current()?.name||'参考集':chip==='round'?'上次发现':sideAuthor||globalThis.Categories?.label(chip)||SITES[chip]?.name||(chip==='new'?'本次新增':({gallery:'全部作品',stars:'我的收藏',filtered:'拦截记录'})[page]);
+ $('#headline').textContent=TopSearch.active?'搜索结果':Refs.active?'找参考':page==='board'?Studio.current()?.name||'参考集':chip==='round'?'上次发现':sideAuthor||SITES[chip]?.name||(chip==='new'?'本次新增':({gallery:'全部作品',stars:'我的收藏',filtered:'拦截记录'})[page]);
 
  $('#total').textContent=shown.length;$('#period').textContent=page==='filtered'?shown.length+' 条记录':shown.length+' 幅作品  ·  '+new Set(shown.map(r=>r.author)).size+' 位画师';
  TagSearch.sync(scope);Dismiss.sync();
@@ -341,8 +347,11 @@ function render(){
  }
  updateStatus();
  const empty=$('#empty');empty.hidden=!!shown.length;
+ if(!shown.length&&home&&rows.some(r=>!r.screenRetry&&MediaFilter.pending(r))){
+  empty.innerHTML='<h2>正在复查旧预览</h2><p>通过筛选的作品将逐步显示。收藏和参考集仍可查看。</p>';
+ }else
  if(!shown.length){
- const prompt=TopSearch.active?TopSearch.empty():page==='board'&&!tagFilter?['参考集里还没有可见的作品','把图片拖到左侧的参考集，或在作品信息里加入。','全部作品']:Refs.active?[Refs.hint,Refs.explain,'清空筛选']:((page==='stars'&&query.value)||tagFilter)?['没有匹配的作品','换一个标签、画师名或搜索词试试。','清空筛选']:page==='stars'?['还没有收藏','拖入图片或文件夹，也可以点击爱心收藏作品。','全部作品']:page==='filtered'?['暂无拦截记录','刷新后，这里会显示作品的拦截原因。','全部作品']:globalThis.Categories?.label(chip)?['暂无'+Categories.label(chip)+'作品','新作品入库后会自动归类，也可以在顶部搜索相关素材。','全部作品']:chip==='round'?['暂无符合当前范围的作品','查看各平台记录，检查平台登录和可用状态。','各平台记录']:chip==='new'?['本次暂无新作','点击一键刷新，获取已订阅的最新作品。','全部作品']:[prefs.last?'没有匹配当前范围的作品':'从喜欢的画风开始','优先寻找角色和人物插画，按你的范围和偏好筛选新作。','开始刷新'];
+ const prompt=TopSearch.active?TopSearch.empty():page==='board'&&!tagFilter?['参考集里还没有可见的作品','把图片拖到左侧的参考集，或在作品信息里加入。','全部作品']:Refs.active?[Refs.hint,Refs.explain,'清空筛选']:((page==='stars'&&query.value)||tagFilter)?['没有匹配的作品','换一个标签、画师名或搜索词试试。','清空筛选']:page==='stars'?['还没有收藏','拖入图片或文件夹，也可以点击爱心收藏作品。','全部作品']:page==='filtered'?['暂无拦截记录','刷新后，这里会显示作品的拦截原因。','全部作品']:chip==='round'?['暂无符合当前范围的作品','查看各平台记录，检查平台登录和可用状态。','各平台记录']:chip==='new'?['本次暂无新作','点击一键刷新，获取已订阅的最新作品。','全部作品']:[prefs.last?'没有匹配当前范围的作品':'从喜欢的画风开始','优先寻找角色和人物插画，按你的范围和偏好筛选新作。','开始刷新'];
  empty.innerHTML='<h2>'+esc(prompt[0])+'</h2><p>'+esc(prompt[1])+'</p><button class="secondary">'+esc(prompt[2])+'</button>';
  empty.querySelector('button').onclick=()=>{if(TopSearch.active){if(prompt[2]==='清除标签'){tagFilter='';render()}else TopSearch.exit();return}if(Refs.active){Refs.reset();return}if(prompt[2]==='开始刷新')refresh();else if(prompt[2]==='各平台记录')openPanel('log');else if(prompt[2]==='清空筛选'){tagFilter='';query.value='';render()}else choose('gallery')};
  if(!Refs.active&&!TopSearch.active&&page==='gallery'&&chip==='all'&&!tagFilter&&!sideAuthor)welcome(empty);
@@ -352,7 +361,7 @@ function render(){
  layout(scope);details();Compare.refresh();
 }
 function choose(p,k='all',a=''){
- TopSearch.clear();Refs.close();page=p;chip=k;sideAuthor=a;query.value='';tagFilter='';selected='';$('#scroll').scrollTop=0;$('#tagMenu').hidden=true;document.body.classList.remove('showSide');render();
+ TopSearch.clear();Refs.close();page=p;chip=galleryChip(k);sideAuthor=a;query.value='';tagFilter='';selected='';$('#scroll').scrollTop=0;$('#tagMenu').hidden=true;document.body.classList.remove('showSide');render();
 }
 function selectedIndex(){
  const tile=galleryLayout?.current;
@@ -421,7 +430,7 @@ function details(){
  fold('文件与来源','sourceFold','<div class="unit">'+title(r.previewOnly?'预览尺寸':'实际尺寸',r.width+' × '+r.height+' px')+(r.imageTier?title('图像版本',r.previewOnly?'预览图':r.imageTier):'')+(published&&r.site==='bsky'?title('发布',day(published)):'')+(r.added?title(r.disk?'收藏':'收录',day(r.added)):'')+
  (!r.disk&&r.site!=='prints'&&!Priority.retired(r)&&r.url?'<div class="itemInfo"><span>画质</span><button class="link" id="upgradePicture">重新查找原图</button></div>':'')+
  (r.site==='local'?'':'<div class="itemInfo"><span>链接</span>'+link(r.url,'查看原帖 '+icon('external',13),'link')+'</div>')+'</div>'+
- '<div class="unit"><div class="proof">'+icon('shield',16)+'筛选依据</div><p>'+esc(r.site==='huaban'?'花瓣平台无AI模糊，无来源追溯。请自行审评。':r.reason)+(r.vision&&r.site!=='huaban'&&!Scope.relaxed(r)?' · 已通过本机视觉复筛':'')+'</p></div>');
+ '<div class="unit"><div class="proof">'+icon('shield',16)+'筛选依据</div><p>'+esc(r.site==='huaban'?'花瓣平台无AI模糊，无来源追溯。请自行审评。':r.reason)+(r.photoScreen===1&&MediaFilter.current(r)?' · 已通过图片筛选':'')+(r.vision&&r.site!=='huaban'?' · 已通过本机视觉复筛':'')+'</p></div>');
  Vault.bind(r);
  if($('#upgradePicture'))$('#upgradePicture').onclick=()=>upgradePicture(r);
  const img=$('#thumb img');img.onload=()=>swatches(img);img.src=workURL(r);

@@ -6,7 +6,7 @@ const Originals=(()=>{
  const cache=new Map(),running=new Map();
  const budget=96*1024*1024,limit=16;
  let bytes=0;
- const key=r=>JSON.stringify([r.site,r.id,r.fingerprint,r.image,r.resolvedImage,r.profile,r.thumb,r.variants,aiFilterOn(),prefs.vision,!!Scope.relaxed(r)]);
+ const key=r=>JSON.stringify([r.site,r.id,r.fingerprint,r.image,r.resolvedImage,r.profile,r.thumb,r.variants,aiFilterOn(),prefs.vision,MediaFilter.stamp(r)]);
  const remote=r=>!!r&&!r.disk&&r.status==='ok'&&r.site!=='prints'&&r.site!=='local'&&
   r.imageTier!=='原图链接'&&/^https:\/\//.test(r.image||'')&&!Priority.retired(r);
  function needed(r){return remote(r)&&(r.previewOnly===true||Math.max(r.width,r.height)<=480)}
@@ -39,7 +39,7 @@ const Originals=(()=>{
   return {...r,...hit.value,cacheFile:undefined};
  }
  async function fetchBest(r,signal){
-  const model=prefs.vision&&r.site!=='huaban'&&!Scope.relaxed(r)?await checkVision(prefs.vision,signal):'';
+  const model=prefs.vision&&r.site!=='huaban'?await checkVision(prefs.vision,signal):'';
   const media=await bestImage({...r},r,model,signal,null,true);
   signal.throwIfAborted();
   if(media.status||media.fileRisk||Quality.unfinished({...r,...media})||media.aiWarning&&aiFilterOn(r))throw Error('大图未通过筛选');

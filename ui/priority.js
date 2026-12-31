@@ -253,7 +253,7 @@ const Priority=(()=>{
   return '<section class="priorityPane">'+
     mode('guest','米画师 · 跨站找画师','优先有认证、优选或入驻标识的画师及有完稿线索的作品。每轮最多查看两位画师的公开主页，仅在选中的平台跟进外链。')+
     (recent.length?'<details open><summary>最近发现的画师 · '+recent.length+'</summary><div class="traceList">'+recent.map(trace).join('')+'</div></details>':'')+
-    mode('enabled','优先刷新知名画师','按账号轮换，自动放宽画风和手绘声明。米画师需确认已登录。AI 生成标记、未完成和屏蔽规则仍生效。')+
+    mode('enabled','优先刷新知名画师','按账号轮换，自动放宽画风和手绘声明。米画师需确认已登录。仍检查摄影、日记、周边、书刊、未完成作品及 AI 生成标记。')+
     '<div class="priorityAdd"><input type="text" id="priorityID" maxlength="220" placeholder="粘贴五站画师主页或输入 pixiv 数字 ID"><button type="button" id="priorityAdd">添加画师</button></div>'+
     platforms.map(site=>{
      const entries=all.filter(a=>a.site===site);

@@ -132,7 +132,11 @@ const Semantic=(()=>{
  }
  async function screenPhoto(r,img){
   if(!enabled||!MediaFilter.eligible(r)||!r.fingerprint||Date.now()<photoRetry)return 0;
-  if(!photoVectors)photoVectors=loadScreenVectors();
+  if(!photoVectors)photoVectors=loadScreenVectors().catch(error=>{
+   photoVectors=null;photoRetry=Date.now()+60000;
+   if(!photoNotice){photoNotice=true;toast('无法载入本机识图模型，请检查 Vision 文件夹。',5200)}
+   throw error;
+  });
   try{
    const [texts,v]=await Promise.all([photoVectors,feature(r,img)]);
    if(v?.length!==512)return 0;
@@ -143,7 +147,7 @@ const Semantic=(()=>{
    // A damaged cached picture must not prevent checking the rest.
    if(!img)return 0;
    photoVectors=null;photoRetry=Date.now()+60000;
-   if(!photoNotice){photoNotice=true;toast('本机识图暂不可用，发文、实拍和血腥内容暂按文字过滤。请检查 Vision 文件夹。',5200)}
+   if(!photoNotice){photoNotice=true;toast('本机识图暂不可用，暂缓展示未检查的图片。请检查 Vision 文件夹后重新筛选。',5200)}
    return 0;
   }
  }
@@ -151,8 +155,9 @@ const Semantic=(()=>{
   // Revisit previous admissions on idle, including passes from older classifiers.
   // Never load a URL supplied by a post here. The regular catalog save
   // carries the new flags, so this pass cannot overwrite a newer refresh.
-  const needs=r=>MediaFilter.eligible(r)&&r.status==='ok'&&!(r.photoScreen<0)&&!MediaFilter.current(r)&&!r.contentHold&&!PostFilter.reason(r);
-  const waiting=rows.filter(r=>needs(r)&&/^[0-9a-f]{64}\.(?:jpe?g|png|bmp|avif|gif|webp)$/.test(r.cacheFile));
+  const needs=MediaFilter.pending;
+  const waiting=rows.filter(needs).sort((a,b)=>Number(b.site==='bsky')-Number(a.site==='bsky'));
+  const retries=new WeakSet();
   let changed=false,last=0;
   const paused=()=>busy||document.hidden||$('dialog[open]');
   const step=async()=>{
@@ -166,11 +171,15 @@ const Semantic=(()=>{
    if(rows.includes(r)&&needs(r)){
     const result=Subject.photo(r)?-1:await screenPhoto(r);
     if(result&&rows.includes(r)&&needs(r)){
-     r.photoScreen=result;r.graphicChecked=true;r.screenVersion=MediaFilter.stamp(r);
-     if(result<0)changed=true;
+     r.photoScreen=result;r.graphicChecked=true;r.screenVersion=MediaFilter.stamp(r);delete r.screenRetry;
+     changed=true;
+    }else if(!result&&rows.includes(r)&&needs(r)&&!retries.has(r)){
+     retries.add(r);waiting.push(r);
+    }else if(!result&&rows.includes(r)&&needs(r)){
+     r.screenRetry=true;changed=true;
     }
    }
-   if(waiting.length||changed)setTimeout(step,12);
+   if(waiting.length||changed)setTimeout(step,Math.max(12,photoRetry-Date.now()));
   };
   if(waiting.length)setTimeout(step,1000);
  }

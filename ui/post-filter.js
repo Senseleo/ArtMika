@@ -5,11 +5,14 @@
 const PostFilter=(()=>{
  const cache=new WeakMap();
  const reasons={
-  post:'文字帖、推文截图或公告',
+  post:'文字帖、截图、公告或创作日记',
   book:'书刊、读物或出版宣传',
   photo:'生活随拍或实物照片',
   booth:'展会摊位或周边陈列',
-  diagram:'路线图或交通示意图'
+  diagram:'路线图或交通示意图',
+  merch:'周边、冰箱贴或实物展示',
+  card:'实体卡牌、改卡或卡片桌拍',
+  fitness:'健身打卡或真人训练照'
  };
  const str=v=>typeof v==='string'?v:'';
  const flat=v=>Array.isArray(v)?v.filter(s=>typeof s==='string').join('\n'):str(v);
@@ -39,16 +42,57 @@ const PostFilter=(()=>{
  const postTitle=/^(?:推文|微博正文|[长長]文|[发發]文|[图圖]文帖|[纯純]文字?|小[红紅][书書][笔筆][记記]|文字分享|文字[长長][图圖]|社交[贴貼帖]|[纯純]文[发發]布|图文分享|[发發]帖|帖子|博文|[长長]微博|公告|告示|通知|[声聲]明|告知|お知らせ|ご報告|공지|tweet|announcement|text post|status update)$/;
  const bookTitle=/^(?:[读讀読]物|[书書]刊|[杂雜]志|[书書][单單]|[书書]摘|封面|小[说說説]|雑誌|독서|book cover)$/;
  const mapTitle=/^(?:路[线線][图圖]|[导導]航[图圖]|手[绘繪]路[线線]|道順|案内[図圖]|약도)$/;
+ // Product names alone are ambiguous, especially on an artist's profile. A
+ // drawing for a card or a keychain is a different subject from a photo of it.
+ const merch=/冰箱(?:[贴貼]|磁[铁鐵]|磁[贴貼])|磁吸[贴貼]|[钥鑰]匙[扣圈]|[亚亞]克力|[镭鐳]射票|徽章|吧唧|立牌|[挂掛]件|手[办辦]|棉花娃娃|[买買晒曬吃]谷|谷子|(?<!城市|学校|地[铁鐵]|附近)周[边邊]|冷蔵庫(?:用|の)?マグネット|アク(?:スタ|キー|リル)|缶バッジ|キーホルダー|ぬいぐるみ|フィギュア|グッズ|냉장고 ?(?:자석|마그넷)|키링|아크릴|굿즈|뱃지|피규어|\b(?:(?:fridge|refrigerator)[ -]?magnets?|acrylic[ -](?:stands?|charms?)|key[ -]?(?:chains?|rings?)|plushies|enamel pins?|standees?|figurines?|merch(?:andise)?)\b/;
+ const comparison=/(?:冰箱[贴貼]|冰箱磁[铁鐵贴貼]).{0,12}(?:区[别別]|區別|差[异異別别]|[对對]比|不一[样樣]|不同|真假|[选選]哪)|(?:[这這]?[两兩]个|[这這]?[两兩]個|[对對]比).{0,6}冰箱[贴貼]|マグネット.{0,10}(?:違い|比較)|냉장고 ?(?:자석|마그넷).{0,8}(?:비교|차이)|\b(?:difference between|compare|comparing|these two|both).{0,24}(?:fridge|refrigerator) magnets?\b/;
+ const card=/卡牌|卡片|卡包|[晒曬]卡|[纸紙][质質]卡|卡[册冊]|卡套|[单單]卡|[实實]卡|改卡|卡[砖磚]|[闪閃]卡|集[换換]式|[宝寶]可[梦夢]卡|游[戏戯]王卡|遊[戲戯]王(?:卡|カード)|トレカ|ポケカ|カード|카드|포카|\b(?:(?:trading|collectible|pokemon|pokémon|magic|foil|altered|graded|physical|printed) cards?|card (?:alters?|sleeves?|binder|collection|grading|pulls?|slabs?)|booster (?:pack|box) opening|mtg|tcg|ocg|ptcg|ygo|ccg)\b/;
+ const realCard=/[实實][体體]的?(?:集[换換]式)?(?:卡牌|卡片|[单單]卡)|[纸紙][质質]卡|[实實]卡(?:展示|改卡|[对對]比|收藏|[鉴鑑]定|[开開]箱)|(?:手工|[闪閃]卡|手[绘繪]|[实實][体體]|[镭鐳]射|[烫燙]金)改卡|改卡(?:[过過]程|成品|手工|[烫燙]金)|卡牌(?:拆包|[评評][级級]|[开開]包)|[实實][体體]集[换換]式|[晒曬]卡|卡[册冊]展示|拆卡包|[开開]卡包|(?:カード|トレカ|ポケカ)(?:の)?(?:開封|実物|現物|コレクション|自作加工)|(?:실물|실제) ?카드|카드 ?(?:개봉|실물|바인더)|\b(?:physical (?:trading )?cards?|card (?:in a sleeve|binder|slabs?|pulls?)|(?:foil|graded|sleeved) trading cards?|(?:psa|bgs|cgc)[ -]?(?:[1-9]|10)|booster (?:pack|box) opening|(?:hand[ -]painted|physical|foil) (?:mtg )?(?:card alters?|altered cards?))\b/;
+ const fitness=/健身|健美|[练練]肌肉|[练練]背|[练練]腿|增肌|减脂|減脂|健体|腹肌|筋トレ|ジム(?:で|に|の|通い|自撮り)|ボディビル|헬스장|오운완|근력 ?운동|운동 ?인증|\b(?:gym|fitness|bodybuilding|workout|leg day|muscle progress|post[ -]?workout|weightlifting|training progress|physique)\b/;
+ const realFitness=/自拍|[对對][镜鏡]|真人|健身[房室]?(?:照|打卡|[记記][录錄])|[训訓][练練]照|[变變]化[对對]比|[前后後]?[对對]比照|自撮り|鏡越し|トレ後の写真|セルフィー|셀카|인증(?:샷|사진)|눈바디|\b(?:selfies?|check[ -]?in|progress (?:pics?|photos?|shots?)|before[ -]and[ -]after|mirror (?:pics?|shots?)|(?:gym|workout|physique) (?:pics?|shots?))\b/;
+ const realObject=/[实實](?:[物體体]|拍)|[现現][货貨]|[开開]箱|到[货貨手]|[晒曬][图圖物]|[晒曬]谷|[陈陳]列|[摆擺]拍|[样樣]品|[买買]到|收到(?:了|的|[周卡谷冰])|[贴貼]在冰箱|[拆开開]封|手持.{0,8}(?:卡|冰箱[贴貼]|立牌|周[边邊])|拿在手|[摆擺放铺鋪]在桌|桌上的|照片|拍照|[摄攝]影|実物|現物|届[いき]|開封|手に持|机の上|撮影|写真|실물|인증샷|사진|개봉|도착|\b(?:unboxing|haul|arrived|in (?:my )?hand|holding|on (?:a |my |the )?(?:desk|table|fridge)|flat[ -]?lay|photos?|photographs?|photography|snapshot|product shots?)\b/;
+ const tableShot=/桌拍|桌[面上]拍(?:[摄攝]|照|[图圖]|$|\s)|桌上[实實]物|[实實]物平[铺鋪]|卓上撮影|物撮り|桌面[摆擺]拍|테이블 ?촬영|\b(?:tabletop|flat[ -]?lay|overhead) (?:photos?|photography|product shots?)\b/;
+ const design=/[设設][计計][图圖]|[图圖]案[设設][计計]|卡(?:[图圖]|牌[画畫]|面[绘繪])|卡[牌面]?[设設][计計]|[头頭]像稿|[线線]稿|角色[图圖]|[周週][边邊][设設][计計]|[约約]稿|[动動]作[设設][计計]|素描|[临臨]摹|デザイン|描き下ろし|原[画畫]|원화|디자인|\b(?:designs?|character art|sketch(?:es)?|fanart|card art(?:work)?|digital painting|illustrator|concepts?|pose study|figure study)\b/;
+ const plaque=/[祈许許][愿願](?:木|[挂掛])?牌|[绘繪絵]馬|[绘繪]马|[祈许許][愿願]木[札板]|소원 ?(?:나무패|목판)|\b(?:ema|wooden) (?:prayer|votive|wish(?:ing)?) (?:plaques?|tablets?)\b/;
+ const withPen=/[带帶附配和]着?[笔筆]|[笔筆]和|[签簽]字[笔筆]|[马馬]克[笔筆]|[写寫]下心[愿願]|ペン|願い(?:事)?を?書[いき]|펜과|소원을 적|\b(?:with |and |next to )(?:a )?(?:pen|marker)\b/;
+ function physicalSubject(s,art){
+  const ema=plaque.test(s),cards=card.test(s),goods=ema||merch.test(s),training=fitness.test(s),table=tableShot.test(s);
+  if(!cards&&!goods&&!training&&!table)return '';
+  const physical=table||realObject.test(s);
+  let kind='';
+  if(cards&&(physical||realCard.test(s)))kind='card';
+  else if(goods&&(physical||comparison.test(s)||ema&&withPen.test(s)))kind='merch';
+  else if(training&&(physical||realFitness.test(s)))kind='fitness';
+  else if(table)kind='photo';
+  if(art||design.test(s))return kind?'?'+kind:'';
+  if(kind)return kind;
+  return cards?'?card':goods?'?merch':'?fitness';
+ }
+ // A publication announcement or diary update describes the post as a
+ // whole. In contrast, only the pictured slide can identify a tutorial cover.
+ const issue=/\d{1,4}(?:\s*[・/、-]\s*\d{1,2})?\s*(?:月[号號]|[号號]|期)|第\s*\d+\s*[期卷]|月刊|季刊|週刊|[杂雜][志誌]|雑誌|文[艺藝]春秋|オール[読讀]物|[書书]刊|동인지|잡지|\d+월호|\b(?:magazine|journal|issue (?:no\.?|#)?\s*\d+|[a-z]+ \d{4} issue)\b/;
+ const imprint=/[发發]售中|新刊[发發]行|[现現]已[发發]售|正式[发發]行|刊[载載]|登[载載]|[连連][载載][于於]|收[录錄][于於]|出版上市|発売中|本日発売|発売され|発売の|好評発売|刊行中|掲載|収録され|に載って|발매 중|게재|수록되|\b(?:published in|featured in|appears? in|on sale now|out now|now available|in the latest issue)\b/;
+ const diary=/[创創]作(?:活[动動]|[过過]程)?(?:日[记記誌志]|[周週][报報]|[周週][记記]|月[报報])|(?:活動|制作|作業|製作)日記(?:更新|\s*\d{4}|を更新)|日記(?:を)?更新(?:しました|した|です|中|!|[ \n]|$)|(?:更新了?|本[周週])(?:我的|了)?[创創]作[记記][录錄]|창작 ?(?:활동 ?)?(?:일지|일기|주간보고)|\b(?:(?:creative|artist['’]?s?|production|development) (?:diary|journal update|weekly report)|(?:updated (?:my |the )?|new )diary (?:post|entry))\b/;
+ const tutorial=/教程|教[学學]|[绘繪][画畫][干乾][货貨]|[画畫]面太[乱亂]|(?:如何|怎[么麼][样樣]?|怎[样樣])(?:整理|[简簡]化|[优優]化|[组組][织織]|[处處]理|安排|改善)[画畫]面|[画畫]面整理|[画畫]面[杂雜][乱亂]|[画畫]面[构構][图圖]技巧|描き方|メイキング|講座|チュートリアル|그리기 강좌|튜토리얼|\b(?:tutorials?|how to (?:draw|paint|organize|simplify)|art tips?|composition tips?)\b/;
+ const jpShoot=/撮(?:った|ってきた|りまし[たて]|らせていただいた)(?:時の|昔の|一枚|もの|写真)|写真好きな人|写真で伝えたい|写真(?:を|の)?(?:放出|公開|撮[っり影]|載せ|アップ|投稿|まとめ|記録|整理|日記|散歩|垢|集)|(?:[风風]景|景色|自然|祭り?|祭典|祭礼|縁日|花火(?:大会)?|放生会|ステージ|イベント|会場|ライブ|旅先|夜空|山|海|空|神社|街角|日常|街中)(?:の|で|での|にて|現地|当日の|の時に)?(?:撮影|撮った|撮ってきた|写真|スナップ)|(?:祭り?|祭典|放生会)(?:の|当日の)?(?:現場|会場の様子)|(?:撮影|現地)(?:してきた|しました|した写真|スナップ)|(?:^|[\s#【])(?:写真|写真好き|写真部|風景撮影|祭り撮影|祭典撮影|スナップ写真)(?:[】\s#、。!]|$)/;
+ const photoStudy=/写真(?:風|みたい|のよう|っぽい|模写|トレス|加工|参考|(?:を|が|から|の)?(?:元|もと|基|参考|資料|模写|見て|描[いきく]))|フォトバッシュ|(?:照片|[摄攝]影)(?:[风風]格|参考|[临臨]摹)|\b(?:photo (?:reference|study)|painted from a photo)\b/;
  function classify(title,body){
   const all=title+'\n'+body;
   const label=title.replace(/^[#【「〔\[]+|[。!】」〕\]]+$/g,'');
+  if(issue.test(all)&&imprint.test(all))return 'book';
+  if(diary.test(all))return 'post';
+  if(tutorial.test(all))return '?cover';
   if(screenshot.test(all))return 'post';
+  if(photoStudy.test(all))return '';
   const conditional=drawn.test(all)?'?':'';
   if(booth.test(all))return conditional+'booth';
-  if(photo.test(all)||cityPhoto.test(all))return conditional+'photo';
+  const product=physicalSubject(all,conditional);
+  if(product&&product[0]!=='?')return product;
+  if(photo.test(all)||cityPhoto.test(all)||jpShoot.test(all))return conditional+'photo';
   if(route.test(all)||mapTitle.test(label))return conditional+'diagram';
   if(reading.test(all)||cover.test(all)||publication.test(all)||bookTitle.test(label))return conditional+'book';
   if(textPost.test(all)||notice.test(all)||postTitle.test(label))return conditional+'post';
+  if(product)return product;
   if(boothHint.test(all))return '?booth';
   if(dailyHint.test(all)||cityHint.test(all))return '?photo';
   if(/手[绘繪]地[图圖]|路[线線][图圖]|道順|案内図|道案内|周辺地図|약도|\b(?:road map|directions to)\b/.test(all))return '?diagram';
