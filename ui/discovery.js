@@ -1,7 +1,7 @@
 'use strict';
 const Discovery=(()=>{
- const sites=['pixiv','xiaohongshu','x','bsky','mihuashi','artstation','pinterest','huaban'];
- const searchSites=()=>sites.filter(k=>k!=='huaban'||(typeof prefs!=='undefined'&&prefs.range?.huabanConsent===true&&prefs.range.sites.includes(k)));
+ const sites=AnonymousSources.sites;
+ const searchSites=()=>sites.filter(k=>prefs.range?.sites?.includes(k));
  const topics=[
   {zh:'游戏插画',ja:'ゲームイラスト',en:'game illustration'},
   {zh:'角色设计',ja:'キャラクターデザイン',en:'character design'},
@@ -266,6 +266,7 @@ const Discovery=(()=>{
   const specific=raw?Array.from(raw.matchAll(pattern)).some(m=>subjects.has(variants.get(m[0].toLowerCase())))||
    (typeof Subject!=='undefined'&&/(?:IP|怪物|卡牌|机甲|龙|原画|动作设计)/i.test(Subject.label({title:raw}))):index>=10&&index<=12||index>=16;
   return [...new Set(enabled)].filter(site=>sites.includes(site)).map(site=>{
+   if(site==='safebooru'||site==='openverse'){const term=String(terms.en||terms.zh||raw||'illustration');return {id:'discover:'+site,name:SITES[site].name+' · '+term,site,term,url:AnonymousSources.query(site,term),discover:true};}
    const lang=site==='pinterest'?'en':'zh';
    const external=!Object.hasOwn(urls,site);
    const term=['bsky','x','pixiv'].includes(site)?compactTerm(site,style,index,terms,!!raw):
@@ -297,7 +298,7 @@ const Discovery=(()=>{
  async function searchBsky(source,signal){
   const term=String(source.term||'').trim();
   if(!term) throw Error('请先填写搜索词');
-  const data=await request('feed.searchPosts',new URLSearchParams({q:term,sort:'latest',limit:60}),signal);
+  const data=await request('feed.searchPosts',new URLSearchParams({q:term,sort:'latest',limit:20}),signal);
   if(!Array.isArray(data?.posts))throw Error('Bluesky 搜索结果格式异常');
   const pending=[],seen=new Set(),authors=new Set();
   for(const post of data.posts){

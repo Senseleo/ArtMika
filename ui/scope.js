@@ -1,13 +1,19 @@
 'use strict';
 const Scope=(()=>{
  const language={jp:'日系二次元',kr:'韩系二次元',any:'不限画风'};
- const standardSites=()=>Discovery.sites.filter(k=>k!=='huaban');
+ const standardSites=()=>[...AnonymousSources.defaults];
  const initial=()=>({sites:standardSites(),styles:['jp','kr'],topics:Discovery.topics.map((_,i)=>i),custom:[],enabledCustom:[],extra:true,edition:38,keepSubjects:true,pixivOpen:false,peopleFirst:true,finishedOnly:true,huabanConsent:false,topicCount:Discovery.topics.length});
  if(!prefs.range){prefs.range=initial();prefs.prints=false}
  prefs.range.enabledCustom??=[...prefs.range.custom];
  const cfg=()=>prefs.range;
  function upgrade(){
+  const old=prefs.range.sites||[];
+  const migrated=prefs.range.anonymousEdition!==1;
+  if(migrated){prefs.range.previousSources=old.slice();prefs.range.sites=[...AnonymousSources.defaults];prefs.range.anonymousEdition=1;prefs.autoSessions=false;prefs.mhsSession=false;}
+  prefs.range.sites=(prefs.range.sites||[]).filter(s=>AnonymousSources.isAuto(s)&&(s!=='safebooru'||prefs.range.safebooruConsent===true));
+  if(!prefs.range.sites.length)prefs.range.sites=[...AnonymousSources.defaults];
   let changed=upgradeRange();
+  prefs.range.sites=(prefs.range.sites||[]).filter(s=>AnonymousSources.isAuto(s)&&(s!=="safebooru"||prefs.range.safebooruConsent===true));if(!prefs.range.sites.length)prefs.range.sites=[...AnonymousSources.defaults];changed=changed||migrated;
   const c=cfg();
   // 4.2 enabled this provider by default. Require one explicit opt-in for
   // the new unverified mode, without touching other site preferences.
@@ -142,7 +148,7 @@ const Scope=(()=>{
  function plan(kind,phrase='',supplySites=[]){
   const webSearch=kind==='search',supply=kind==='personal';
   const {sites,styles:looks,topics,enabledCustom,extra}=cfg(),tasks=[];
-  const chosen=webSearch?Discovery.searchSites():supply?supplySites.filter(k=>sites.includes(k)&&Discovery.sites.includes(k)):sites;
+  const chosen=webSearch?Discovery.searchSites():sites.filter(k=>AnonymousSources.isAuto(k));
   if(webSearch)kind='ref';
   if(kind==='subscriptions')return activeSubscriptions();
   const allTopics=[...new Set([...topics.filter(i=>Discovery.topics[i]),...(enabledCustom||[])])];
@@ -193,15 +199,13 @@ const Scope=(()=>{
   const c=cfg(),list=(key,entries)=>'<div class="rangeTags">'+entries.map(([value,label])=>'<button data-rangekey="'+key+'" data-value="'+esc(value)+'" aria-pressed="'+c[key].includes(value)+'">'+(c[key].includes(value)?'✓ ':'')+esc(label)+'</button>').join('')+'</div>';
   panel.innerHTML='<div class="rangeTitle"><h3>刷新和找参考的平台</h3><button class="link" data-range="all">全选平台</button></div>'+
    list('sites',Discovery.sites.map(k=>[k,SITES[k].name]))+
-   '<p>刷新和找参考使用勾选的平台。顶部联网搜索覆盖常规平台，花瓣需单独确认开启。收藏页只搜本地。</p>'+
-   (c.sites.includes('huaban')?'<p class="uncheckedSource">花瓣平台无AI模糊，无来源追溯。请自行审评。</p>':'')+
+   '<p>自动来源仅匿名公开 API：Bluesky 画师、Openverse 开放许可参考（由 Openverse 提供索引，非官方背书）、可选 Safebooru 个人参考。旧平台仅保留收藏和来源外链；不访问账号会话。</p>'+
    (typeof ArtFocus!=='undefined'?ArtFocus.rangeHTML():'')+
    '<h3>作品偏好</h3>'+
    '<label class="row"><div><b>优先角色和人物</b><p>一键刷新时，约七成平台搜索已选的人物题材。只选场景等其他题材时，仍按你的选择刷新。</p></div><input id="peopleFirst" type="checkbox" '+(c.peopleFirst!==false?'checked':'')+'></label>'+
    '<label class="row"><div><b>过滤低完成度作品</b><p>根据可用线索跳过草稿、未完成稿等作品。完成度判断可能有误，可在这里关闭。</p></div><input id="finishedOnly" type="checkbox" '+(c.finishedOnly!==false?'checked':'')+'></label>'+
    '<h3>画风偏好</h3><p>只影响搜索词和推荐顺序。其他画风和未标画风的作品也会保留。</p>'+list('styles',Object.entries(language))+
    '<label class="row"><div><b>优先 IP、怪物、游戏原画与动作设计</b><p>优先推荐这些题材，关闭后仍能看到相关作品。</p></div><input id="keepSubjects" type="checkbox" '+(c.keepSubjects!==false?'checked':'')+'></label>'+
-   '<label class="row"><div><b>进一步放宽 pixiv 筛选</b><p>已有作品出处、千赞或千收藏、委托或优先画师线索时自动放宽。开启后其余 pixiv 作品也适用。仍检查平台 AI 标记、生成线索和文件风险。</p></div><input id="pixivOpen" type="checkbox" '+(c.pixivOpen===true?'checked':'')+'></label>'+
    '<div class="rangeTitle"><h3>刷新题材</h3><button class="link" data-range="topics">全部题材</button></div>'+
    '<div class="rangeSolo"><label for="onlyTopic">只刷一个题材</label><select id="onlyTopic"><option value="-1">切换到单个题材…</option>'+[...Discovery.topics.map(t=>t.zh),...c.custom].map((x,i)=>'<option value="'+i+'">'+esc(x)+'</option>').join('')+'</select></div>'+
    list('topics',Discovery.topics.map((t,i)=>[i,t.zh]))+
@@ -211,7 +215,7 @@ const Scope=(()=>{
    '<label class="row"><div><b>一键刷新同时更新订阅</b><p>随机发现和找参考只用平台搜索。已关闭平台的订阅会跳过。</p></div><input type="checkbox" id="extraSources" '+(c.extra?'checked':'')+'></label>'+
    '<div class="tools"><button class="link" data-range="reset">恢复默认</button><button class="link" data-range="shuffle">按此范围随机刷新</button></div>';
   if(busy)panel.querySelectorAll('input,button').forEach(x=>x.disabled=true);
-  for(const k of ['keepSubjects','pixivOpen','peopleFirst','finishedOnly'])$('#'+k).onchange=e=>{if(!busy){c[k]=e.target.checked;update()}};
+  for(const k of ['keepSubjects','peopleFirst','finishedOnly'])$('#'+k).onchange=e=>{if(!busy){c[k]=e.target.checked;update()}};
   $('#onlyTopic').disabled=busy;
   $('#onlyTopic').onchange=e=>{
    const i=+e.target.value;if(i<0||busy)return;
@@ -229,10 +233,10 @@ const Scope=(()=>{
   const b=e.target.closest('button');if(!b)return;
   const key=b.dataset.rangekey,op=b.dataset.range,c=cfg();
   if(op==='shuffle'){manager.close();refresh('random');return}
-  if(op==='reset'){prefs.range={...initial(),custom:c.custom};if(chip==='huaban')chip='all'}
+  if(op==='reset'){prefs.range={...initial(),custom:c.custom,anonymousEdition:1};if(chip==='huaban')chip='all'}
   else if(op==='all'){
-   if(!c.sites.includes('huaban')){Screening.askHuaban(c,true);return}
-   c.sites=[...Discovery.sites];
+
+   c.sites=[...AnonymousSources.defaults,...(c.safebooruConsent===true?["safebooru"]:[])];
   }
   else if(op==='topics'){c.topics=initial().topics;c.enabledCustom=[...c.custom]}
   else if(b.dataset.del!==undefined){
@@ -242,7 +246,7 @@ const Scope=(()=>{
    c.custom.splice(+b.dataset.del,1);
   }else if(key){
    const v=key==='topics'?+b.dataset.value:b.dataset.value;
-   if(key==='sites'&&v==='huaban'&&!c.sites.includes(v)){Screening.askHuaban(c,false);return}
+   if(key==='sites'&&v==='safebooru'&&!c.sites.includes(v)&&c.safebooruConsent!==true){Screening.askSafebooru(c,()=>{if(prefs.range!==c||busy)return;c.safebooruConsent=true;c.sites=[...new Set([...c.sites,v])];update()});return;}
    let next=c[key].includes(v)?c[key].filter(x=>x!==v):[...c[key],v];
    if(key==='styles'&&next.includes('any'))next=v==='any'?['any']:next.filter(x=>x!=='any');
    if(!next.length&&!(key==='topics'&&c.enabledCustom.length)&&!(key==='enabledCustom'&&c.topics.length))return toast('这组至少保留一项');

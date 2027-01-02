@@ -10,6 +10,7 @@ async function ollama(path,body,signal) {
 async function upgradePicture(r){
  if(busy)return toast('请等待本轮刷新结束');
  if(!r||Priority.retired(r)||r.site==='prints'||r.status!=='ok'||!r.url)return;
+ if(!AnonymousSources.isAuto(r.site)||r.site==='openverse')return toast('仅保留现有图与来源链接，请手动打开原站');
  if(!storageOK)return toast('本机图库暂时不可写，已保留现有图片');
  busy=true;controller=new AbortController();
  const {signal}=controller;
@@ -18,7 +19,7 @@ async function upgradePicture(r){
  try{
   let candidate={...r};
   const peek=async()=>{
-   if(r.site==='bsky')return;
+   if(AnonymousSources.isAuto(r.site))return;
    try{
     const parsed=parseSource(r.url);
     if(parsed.site!==r.site)return;
@@ -122,6 +123,7 @@ function classifyPost(item,strict){
  if(publication)return ['ok',publication+' · 未见明确 AI 风险','origin'];
  if(Scope.nativeAuthor(item))return ['ok',SITES[item.site].name+' · 已定位站内作者主页，未见 AI 生成标记','origin'];
  if(item.trusted)return ['ok','已确认的画师主页 · 本人发布'];
+ if(['safebooru','openverse'].includes(item.site)&&item.sourceLink&&AnonymousSources.trustedSource(item.sourceLink)&&item.license)return ['ok','公开图库参考 · 未确认人绘或商用许可','anonymous'];
  if(s.hand)return ['ok','原帖含手绘或未使用 AI 的说明'];
  if(s.process)return ['ok','原帖提及草稿、线稿或绘制过程'];
  if(item.claim)return ['ok','本人发帖 · '+item.claim];

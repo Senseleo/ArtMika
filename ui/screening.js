@@ -27,14 +27,10 @@ const Screening=(()=>{
   d.addEventListener('close',()=>{if(d.returnValue==='accept')accept()},{once:true});
   d.showModal();
  }
- function askHuaban(c,all=false,show=false){
-  confirmAction('开启花瓣平台？','花瓣平台无AI模糊，无来源追溯。采集图片可能包含 AI 生成或转载内容，需自行审评。R18-G 保护和手动屏蔽仍然有效。','确认开启',()=>{
-   if(busy||prefs.range!==c)return;
-   c.huabanConsent=true;
-   c.sites=all?[...Discovery.sites]:[...new Set([...c.sites,'huaban'])];
-   if(show){savePrefs();choose('gallery','huaban')}
-   else panelSaved();
-  });
+ function askHuaban(){toast('旧平台自动采集已关闭，仅保留收藏与来源链接')}
+ function askSafebooru(c,accepted){
+  if(busy||prefs.range!==c)return;
+  confirmAction('启用 Safebooru 个人参考？','仅低频个人参考，不可广告或付费墙，不意味着作品商用授权；来源链接与作者仍待核实。','确认开启',accepted);
  }
  function clearHistory(){
   if(busy||!storageOK)return;
@@ -70,5 +66,5 @@ const Screening=(()=>{
   dialog.addEventListener('close',()=>{if(dialog.returnValue==='off')apply(false)});
   paint();
  }
- return {init,askHuaban,clearHistory,get on(){return on}};
+ return {init,askHuaban,askSafebooru,clearHistory,get on(){return on}};
 })();

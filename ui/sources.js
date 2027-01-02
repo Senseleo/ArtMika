@@ -1,6 +1,8 @@
 'use strict';
 const EXT = Desktop.available;
 const SITES = {
+ safebooru:{name:'Safebooru',host:'safebooru.org',desc:'匿名二次元参考（个人用途，来源待核实）'},
+ openverse:{name:'Openverse',host:'openverse.org',desc:'开放许可参考（许可需核实）'},
  local:{name:'本地图片',host:'本机',archived:true},
  bsky:{name:'Bluesky',host:'bsky.app',sample:'https://bsky.app/',desc:'画师公开帖'},
  pixiv:{name:'pixiv',host:'pixiv.net',sample:'https://www.pixiv.net/tags/オリジナル/artworks',desc:'插画、漫画与画师页',cdn:['pximg.net']},
@@ -13,6 +15,7 @@ const SITES = {
  behance:{name:'Behance · 旧版收藏',archived:true},foriio:{name:'foriio · 旧版收藏',archived:true},
  prints:{name:'经典图册',desc:'随附历史作品'}
 };
+for(const site of ["pixiv","xiaohongshu","mihuashi","x","pinterest","huaban","artstation"])SITES[site].archived=true;
 const wait = ms=>new Promise(r=>setTimeout(r,ms));
 const trimPath = s=>s.trim().replace(/\/+$/,'').toLowerCase();
 function siteOf(host){
@@ -31,6 +34,7 @@ function parseSource(raw) {
  if(url.port||url.username||url.password||url.protocol!=='https:')throw Error('仅支持平台的 HTTPS 页面');
  if(['twitter.com','www.twitter.com'].includes(url.hostname)) url.hostname='x.com';
  const site=siteOf(url.hostname);
+ if(site!=='bsky')throw Error('仅 Bluesky 提供自动画师订阅；其他旧平台仅保留来源链接');
  if(ExtraSites.owns(site)){
   if(!ExtraSites.accepts(site,url))throw Error('请核对作品、搜索或画师主页地址');
   url.hash='';
@@ -141,6 +145,7 @@ function waitForArtPage(ms,signal) {
  });
 }
 async function fromPage(source,signal) {
+ throw Error('免登录模式已关闭后台网页采集；请手动浏览原站');
  if(!EXT)throw Error('请从绘迷咖桌面程序刷新来源');
  signal?.throwIfAborted();
  const checked=parseSource(source.url);

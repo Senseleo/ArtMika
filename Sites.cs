@@ -19,12 +19,8 @@ internal sealed partial class Desk {
     readonly Dictionary<string,Form> logins=new Dictionary<string,Form>();
     static readonly Dictionary<string,string[]> LoginPages=new Dictionary<string,string[]>{
         {"pixiv",new[]{"pixiv","https://www.pixiv.net/"}},
-        {"pinterest",new[]{"Pinterest","https://www.pinterest.com/"}},
-        {"x",new[]{"X","https://x.com/"}},
         {"xiaohongshu",new[]{"小红书","https://www.xiaohongshu.com/explore"}},
-        {"huaban",new[]{"花瓣","https://huaban.com/"}},
         {"mihuashi",new[]{"米画师","https://www.mihuashi.com/"}},
-        {"artstation",new[]{"ArtStation","https://www.artstation.com/"}}
     };
     AccountBrowserSession accountBrowser;
     Task EnsureAccountWebView(WebView2 web,CoreWebView2Environment env){
@@ -129,6 +125,7 @@ internal sealed partial class Desk {
     }
     async Task Login(string site,CancellationToken ct){
         string[] address;
+        AnonymousPolicy.RequireManualLogin(site);
         if(!LoginPages.TryGetValue(site,out address))throw new Exception("平台暂不支持此登录方式");
         Form f;
         if(logins.TryGetValue(site,out f)&&!f.IsDisposed){
@@ -141,7 +138,7 @@ internal sealed partial class Desk {
         var siteName=new Label{AutoEllipsis=true,TextAlign=ContentAlignment.MiddleLeft,Dock=DockStyle.Fill,
            Font=new Font("Microsoft YaHei UI",10),Text="正在打开 "+address[0]+" 官网…"};
         var back=new Button{Dock=DockStyle.Right,Text="返回",Width=65,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(50,53,59)};
-        var done=new Button{Dock=DockStyle.Right,Text="完成并返回图库",Width=146,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(55,115,214)};
+        var done=new Button{Dock=DockStyle.Right,Text="关闭浏览窗口",Width=146,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(55,115,214)};
         back.FlatAppearance.BorderSize=done.FlatAppearance.BorderSize=0;
         bar.Controls.Add(siteName);bar.Controls.Add(back);bar.Controls.Add(done);
         var web=new WebView2{Dock=DockStyle.Fill,DefaultBackgroundColor=Ink};
@@ -161,11 +158,11 @@ internal sealed partial class Desk {
             if(f.IsDisposed||exiting)return;
             var core=web.CoreWebView2;
             Isolate(core,true);
-            status=WatchLogin(site,core,f,siteName);
+            // User-initiated visible browsing only. No DOM/account-state inspection.
             back.Click+=delegate{if(core.CanGoBack)core.GoBack();else core.Navigate(address[1]);};
             core.NavigationStarting+=delegate(object sender,CoreWebView2NavigationStartingEventArgs e){
                 Uri u;
-                if(!Uri.TryCreate(e.Uri,UriKind.Absolute,out u)||u.Scheme!="https"||!u.IsDefaultPort||!String.IsNullOrEmpty(u.UserInfo)){
+                if(!Uri.TryCreate(e.Uri,UriKind.Absolute,out u)||u.Scheme!="https"||!u.IsDefaultPort||!String.IsNullOrEmpty(u.UserInfo)||!(Transport.SiteHost(site,u.IdnHost)||site=="pixiv"&&u.IdnHost=="accounts.pixiv.net")){
                     e.Cancel=true;siteName.Text="仅在 HTTPS 官方页面完成登录";return;
                 }
                 siteName.Text="https://"+u.IdnHost+"     ·     请核对域名后再登录";
@@ -176,7 +173,7 @@ internal sealed partial class Desk {
             };
             core.NewWindowRequested+=delegate(object sender,CoreWebView2NewWindowRequestedEventArgs e){
                 e.Handled=true;Uri u;
-                if(e.IsUserInitiated&&Uri.TryCreate(e.Uri,UriKind.Absolute,out u)&&u.Scheme=="https"&&u.IsDefaultPort&&String.IsNullOrEmpty(u.UserInfo))
+                if(e.IsUserInitiated&&Uri.TryCreate(e.Uri,UriKind.Absolute,out u)&&u.Scheme=="https"&&u.IsDefaultPort&&String.IsNullOrEmpty(u.UserInfo)&&(Transport.SiteHost(site,u.IdnHost)||site=="pixiv"&&u.IdnHost=="accounts.pixiv.net"))
                     core.Navigate(u.AbsoluteUri);
             };
             core.Navigate(address[1]);

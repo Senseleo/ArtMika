@@ -2,7 +2,7 @@
 // All candidates stay on the original platform. A signed thumbnail is never
 // edited. A public srcset may include its own separately signed large file.
 const Resolution=(()=>{
- const domains={
+ const domains={ safebooru:/^(?:www\.)?safebooru\.org$/i, openverse:/^api\.openverse\.org$/i,
   pixiv:/^(?:[a-z\d-]+\.)*pximg\.net$/i,
   x:/^pbs\.twimg\.com$/i,
   xiaohongshu:/(?:^|\.)(?:xhscdn|xiaohongshu)\.com$/i,

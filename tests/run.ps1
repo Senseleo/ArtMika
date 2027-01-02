@@ -12,7 +12,7 @@ foreach($f in 'Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms
 & $csc /nologo /platform:x64 /target:exe /langversion:5 /codepage:65001 /out:tests\session-bin\AccountSessionHarness.exe /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:tests\session-bin\Microsoft.Web.WebView2.Core.dll /r:tests\session-bin\Microsoft.Web.WebView2.WinForms.dll AccountSession.cs tests\AccountSessionHarness.cs
 if($LASTEXITCODE){throw 'WebView2 lifecycle test compile failed'}
 $handoff=Join-Path $env:TEMP ('ArtMikaHandoff-'+[guid]::NewGuid().ToString('N')+'.exe')
-& $csc /nologo /target:exe /langversion:5 /codepage:65001 /out:$handoff BrowserHandoff.cs tests\BrowserHandoffTests.cs
+& $csc /nologo /target:exe /langversion:5 /codepage:65001 /out:$handoff /r:System.Web.dll /r:System.Net.Http.dll AnonymousPolicy.cs tests\AnonymousPolicyTests.cs
 if($LASTEXITCODE){throw 'Browser handoff test compile failed'}
 & $handoff
 if($LASTEXITCODE){throw 'Browser handoff test failed'}

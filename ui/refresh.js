@@ -109,7 +109,7 @@ async function refresh(kind='daily',phrase='',supply=null) {
  let all,lead;
  try{
   all=kind==='daily'?Scope.plan(kind,phrase):[];
-  lead=kind==='artist'?[Priority.manual(phrase)]:Priority.lead(all);
+  lead=[];if(kind==='artist'){toast('该平台仅手动浏览，自动刷图已改为匿名图源');return null;}
  }catch(e){toast(e.message);return null}
  if(!lead.length)return refreshRound(kind,phrase,all);
  const vision={};
@@ -166,7 +166,7 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
  }
  let sources;try{sources=planned||(kind==='review'?recheckGroups(listed(true,'filtered',false,true)):Scope.plan(kind,phrase))}catch(e){toast(e.message);return null}
  // Apply even to saved subscriptions, artist redirects and manual retries.
- if(!prefs.range.sites.includes('huaban'))sources=sources.filter(s=>s.site!=='huaban');
+ sources=sources.filter(s=>AnonymousSources.isAuto(s.site)&&prefs.range.sites.includes(s.site));
  if (!sources.length) {
   if(kind==='review'){toast('没有符合新规则的待复查作品');return}
   if (!manager.open) openPanel('feeds');
@@ -296,7 +296,7 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
     const reason=skip(source);
     if(reason){markSkipped(entry,reason);return}
     if(throttled.has(source.site))throw Error('原站请求过多，已暂停本轮的后续读取');
-    const reader=source.site==='bsky'?(source.discover?Discovery.searchBsky:fromBsky):fromPage;
+    const reader=source.site==='bsky'?(source.discover?Discovery.searchBsky:fromBsky):AnonymousSources.read;
     const batch=source.review?{items:source.review,note:'按新规则复查旧记录'}:await sourceReads(source,reader,signal);
     if(batch.artGate)stops.set(source.site,batch.artGate);
     if(!source.review){

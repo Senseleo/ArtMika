@@ -1,40 +1,14 @@
 'use strict';
-const loginSites=['pixiv','xiaohongshu','x','mihuashi','huaban','pinterest','artstation'];
+const loginSites=['pixiv','xiaohongshu','mihuashi'];
 async function openLogin(site,button){
-  if(!EXT)return toast('请双击 ArtMika.exe');
-  if(!loginSites.includes(site)||button.disabled)return;
-  const name=SITES[site].name,status=$('#loginStatus');
-  button.disabled=true;
-  status.classList.remove('error');
-  status.textContent='正在打开 '+name+'…';
-  try{
-    Sessions.opening(site);
-    if(!await Desktop.call('login',{site}))throw Error('未能打开登录窗口');
-    if(site==='mihuashi'){prefs.mhsSession=true;savePrefs();render();if($('#mhsSession'))$('#mhsSession').checked=true}
-    status.textContent='请在 '+name+' 官方页面完成登录或验证，关窗后会自动检查。';
-  }catch{
-    Sessions.closed(site);
-    status.classList.add('error');
-    status.textContent='未能打开 '+name+' 登录窗口，请稍后重试。';
-  }finally{button.disabled=false}
-}
-async function openSystemBrowser(site,button){
-  if(!EXT){toast('请双击 ArtMika.exe');return false;}
-  if(!['x','pinterest'].includes(site)||button.disabled)return false;
-  const status=$('#systemBrowserStatus'),name=SITES[site].name;
-  button.disabled=true;
-  status.classList.remove('error');
-  status.textContent='正在向默认浏览器发送 '+name+' 的官方页面…';
-  try{
-    const result=await Desktop.call('openSystemBrowser',{site});
-    if(!result?.opened||result.appLoginEstablished!==false||result.mode!=='external-browser')throw Error('无效的浏览器结果');
-    status.textContent='已发送到默认浏览器：'+name+'。可使用浏览器已有账号；绘迷咖内的登录状态没有改变。';
-    return true;
-  }catch{
-    status.classList.add('error');
-    status.textContent='未能打开 '+name+'。请检查默认浏览器设置，或手动在浏览器打开官网。';
-    return false;
-  }finally{button.disabled=false}
+ if(!EXT)return toast('请双击 ArtMika.exe');
+ if(!loginSites.includes(site)||button.disabled)return;
+ const status=$('#loginStatus'),name=SITES[site].name;
+ button.disabled=true;status.classList.remove('error');status.textContent='正在打开 '+name+' 的手动浏览窗口…';
+ try{Sessions.opening(site);if(!await Desktop.call('login',{site}))throw Error('无法打开');
+  status.textContent='已打开 '+name+'；仅手动浏览，不会自动检测登录或采集。';
+ }catch{Sessions.closed(site);status.classList.add('error');status.textContent='无法打开 '+name+'，请稍后重试。';}
+ finally{button.disabled=false}
 }
 function drawLogin(){Sessions.draw()}
 function openPanel(tab='range'){
@@ -55,7 +29,7 @@ function drawPanel(){
   const button=(key,label)=>`<button class="link" data-act="${key}">${label}</button>`;
   const reference=(url,name)=>link(url,esc(name)+' '+icon('external',13));
   if(sheet==='feeds'){
-    const sites=Object.keys(SITES).filter(k=>SITES[k].cdn);
+    const sites=['bsky'];
     panel.innerHTML=`<h3>添加固定订阅</h3><p>全平台搜索无需添加网址。这里可以额外关注特定画师主页和画板。</p>
       <p>粘贴画师主页、画板或搜索结果页，也可以填入 Bluesky 账号。</p>
       <form id="newFeed"><input type="text" aria-label="订阅地址" maxlength="2048" required autocomplete="off" placeholder="粘贴完整网址或 @账号.bsky.social"><button class="primary" ${busy?'disabled':''}>${icon('plus',16)}添加</button></form>
@@ -65,7 +39,7 @@ function drawPanel(){
       <h3>我的订阅 · ${prefs.feeds.length}</h3>`+
       (prefs.feeds.length?prefs.feeds.map((f,i)=>row(reference(f.url,f.name),
         esc(SITES[f.site].desc)+(canTrustFeed(f)?`<br><label class="check">${toggle('trust:'+i,f.trust,'信任该画师')}我已确认这是画师本人的原创作品主页</label>`:''),
-        toggle('feed:'+i,f.enabled,'启用 '+f.name)+button('remove:'+i,'移除'))).join(''):
+        (AnonymousSources.isAuto(f.site)&&f.site==='bsky'?toggle('feed:'+i,f.enabled,'启用 '+f.name):'<small>旧订阅（仅链接）</small>')+button('remove:'+i,'移除'))).join(''):
         '<p>还没有自定义订阅。'+button('artists','查看预设画师')+'</p>')+
       '<p>只在画师身份和帖子署名一致时使用你的确认。搜索页、画板及转载不享受这项信任。</p>';
   }else if(sheet==='artists'){
@@ -125,7 +99,7 @@ panel.addEventListener('click',e=>{
   if(action==='checkLogins')return Sessions.checkAll();
   if(action==='checkOne')return Sessions.checkOne(i);
   if(action==='login')return openLogin(i,b);
-  if(action==='systemBrowser')return openSystemBrowser(i,b);
+
   if(action==='artists')return openPanel('artists');
   if(action==='sample'){
     const input=$('#newFeed input');input.value=SITES[i].sample;input.focus();$('#feedResult').textContent='已填入示例，点击添加即可订阅。';return;
