@@ -1,4 +1,14 @@
-﻿绘迷咖  ArtMika  4.2.5    /    Windows x64
+绘迷咖 ArtMika 4.3.0 / Windows x64
+
+首次安装或 4.2.5 及更早版请完整解压到用户可写的新目录，先关旧程序，再运行 ArtMika.exe；保留 ArtMikaUpdater.exe、DLL、配置及 Vision 文件夹。需要 .NET Framework 4.8 和 Edge WebView2 Runtime。本程序未签名。不要改名或删除原有 Shihui 数据目录及「拾绘收藏」目录。
+
+4.3.0 免登录优先：自动采集 Bluesky 与 Openverse 匿名 API，Safebooru 可选且默认关闭，只允许个人参考和低频访问、禁广告/付费墙，不授予作品商用权。Pixiv、小红书、米画师仅用户主动登录浏览，不自动采集。其他平台登录、后台账户检测及网页采集关闭；不会读取系统浏览器 Cookie 或共享登录。旧收藏和来源链接保留。作品、许可和作者信息需人工核实，匿名不代表没有限流或版权风险。
+
+自动更新：4.2.6 起同目录具备 ArtMikaUpdater.exe 的完整版本支持从官方 GitHub Release 下载受支持的升级包，校验 SHA256 后正常关闭程序时替换，失败保留旧版。设置中可关闭自动更新。旧版没有 helper 请安装完整包。手动升级先退出程序，只覆盖升级包内的文件，保留 DLL、模型、helper 与数据目录。
+
+下载：https://github.com/Senseleo/ArtMika/releases/tag/v4.3.0
+以下为历史 4.2.5 说明，请勿将旧平台登录/采集规则视为当前功能。
+绘迷咖  ArtMika  4.2.5    /    Windows x64
 刷图  ·  个性化  ·  收藏  ·  找参考  ·  推荐日历
 
 请先关闭旧版绘迷咖或拾绘，完整解压到新目录，运行 ArtMika.exe。请保留同目录的全部 DLL、配置文件和 Vision 文件夹。沿用原来的 Shihui 数据目录及「拾绘收藏」目录，不要手动给它们改名。
