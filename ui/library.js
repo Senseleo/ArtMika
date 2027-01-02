@@ -1,6 +1,8 @@
 'use strict';
 // The host owns the catalog and images. Only content-addressed filenames cross the bridge.
 const storeDB = (() => {
+  let committedJSON=null;
+  const serialize=list=>JSON.stringify(list,(k,v)=>k==='blob'?undefined:v);
   const filename = /^([a-f0-9]{64})\.(?:jpg|jpeg|webp|png|gif|bmp|avif)$/;
   function cached(r) {
     if (r?.status !== 'ok' || typeof r.cacheFile !== 'string') return '';
@@ -68,6 +70,7 @@ const storeDB = (() => {
   async function load() {
     const list = await read('works', []);
     if (!Array.isArray(list)) throw Error('作品目录格式错误');
+    committedJSON=serialize(list);
     for (const row of list) {
       if (!row || typeof row.id !== 'string' || !row.id) throw Error('作品记录缺少编号');
       delete row.blob;
@@ -121,9 +124,14 @@ const storeDB = (() => {
       }
       r.cacheFile = file;
     }
-    const json = JSON.stringify([...merged.values()], (k,v) => k === 'blob' ? undefined : v);
-    if (await Desktop.call('catalogSave', {key:'works',json,keep:[...keep]}) === false)
-      throw Error('作品目录保存失败');
+    const json=serialize([...merged.values()]);
+    // Compare against the last confirmed disk snapshot, not mutable UI rows.
+    // An unchanged refresh need not rewrite the full catalog or scan its files.
+    if(json!==committedJSON){
+      if(await Desktop.call('catalogSave',{key:'works',json,keep:[...keep]})===false)
+        throw Error('作品目录保存失败');
+      committedJSON=json;
+    }
     // refresh.js reuses these objects after commit. Never copy an old image to a blocked record.
     const sync = r => {
       const saved = merged.get(r.id);

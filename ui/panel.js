@@ -18,6 +18,24 @@ async function openLogin(site,button){
     status.textContent='未能打开 '+name+' 登录窗口，请稍后重试。';
   }finally{button.disabled=false}
 }
+async function openSystemBrowser(site,button){
+  if(!EXT){toast('请双击 ArtMika.exe');return false;}
+  if(!['x','pinterest'].includes(site)||button.disabled)return false;
+  const status=$('#systemBrowserStatus'),name=SITES[site].name;
+  button.disabled=true;
+  status.classList.remove('error');
+  status.textContent='正在向默认浏览器发送 '+name+' 的官方页面…';
+  try{
+    const result=await Desktop.call('openSystemBrowser',{site});
+    if(!result?.opened||result.appLoginEstablished!==false||result.mode!=='external-browser')throw Error('无效的浏览器结果');
+    status.textContent='已发送到默认浏览器：'+name+'。可使用浏览器已有账号；绘迷咖内的登录状态没有改变。';
+    return true;
+  }catch{
+    status.classList.add('error');
+    status.textContent='未能打开 '+name+'。请检查默认浏览器设置，或手动在浏览器打开官网。';
+    return false;
+  }finally{button.disabled=false}
+}
 function drawLogin(){Sessions.draw()}
 function openPanel(tab='range'){
   sheet=tab;
@@ -68,7 +86,7 @@ function drawPanel(){
       `<h3>已屏蔽 · ${prefs.muted.length}</h3>`+(prefs.muted.map((v,i)=>row(esc(v.name),'已从推荐和检索中隐藏，保留已保存的作品',button('unmute:'+i,'解除屏蔽'))).join('')||'<p>暂无屏蔽的画师。</p>');
   }else{
     panel.innerHTML=statsPanel()+'<div class="rangeTitle"><h3>'+(busy?'正在刷新…':prefs.last?'最近刷新 · '+esc(clock(prefs.last)):'还没有刷新记录')+'</h3><button data-panel="login" class="link">平台登录 '+icon('right',14)+'</button></div>'+
-      prefs.log.map(l=>row(l.url?reference(l.url,l.name):esc(l.name),`<span class="${l.error?'error':''}">${esc(l.error||l.note||SITES[l.site]?.name||'')}</span>`,
+      (prefs.refreshPerf?'<p class="loginHint">本轮耗时 '+(Number(prefs.refreshPerf.totalMs||0)/1000).toFixed(1)+' 秒 · 来源/解析累计 '+(Number(prefs.refreshPerf.sourceMs||0)/1000).toFixed(1)+' 秒 · 图片读取累计 '+(Number(prefs.refreshPerf.previewMs||0)/1000).toFixed(1)+' 秒 · 图像筛选累计 '+(Number(prefs.refreshPerf.filterMs||0)/1000).toFixed(1)+' 秒 · 保存 '+(Number(prefs.refreshPerf.saveMs||0)/1000).toFixed(1)+' 秒 · 渲染 '+(Number(prefs.refreshPerf.renderMs||0)/1000).toFixed(2)+' 秒（并行任务累计时间不等于总时长）</p>':'')+prefs.log.map(l=>row(l.url?reference(l.url,l.name):esc(l.name),`<span class="${l.error?'error':''}">${esc(l.error||l.note||SITES[l.site]?.name||'')}</span>`,
         l.error?'':`<span>读取 ${+l.read||0} · 入选 ${+l.admitted||0}${l.failed?' · 失败 '+Number(l.failed):''}</span>`)).join('');
   }
 }
@@ -107,6 +125,7 @@ panel.addEventListener('click',e=>{
   if(action==='checkLogins')return Sessions.checkAll();
   if(action==='checkOne')return Sessions.checkOne(i);
   if(action==='login')return openLogin(i,b);
+  if(action==='systemBrowser')return openSystemBrowser(i,b);
   if(action==='artists')return openPanel('artists');
   if(action==='sample'){
     const input=$('#newFeed input');input.value=SITES[i].sample;input.focus();$('#feedResult').textContent='已填入示例，点击添加即可订阅。';return;

@@ -68,7 +68,8 @@ const Subject=(()=>{
  const comic=/漫[画畫](?![风風絵家式])|[条條短四]漫|[4四]格(?:漫|小[剧劇][场場])|[4四]コマ|マンガ(?!風|絵|家)|まんが|コミック|만화|웹툰|\b(?:web[ -]?comics?|comics?|manga|webtoons?|manhwa|manhua)\b(?![ -](?:style|inspired|con|artist)\b)/;
  function assess(item){
   if(!item||typeof item!=='object')return {photo:false,label:''};
-  const parts=[item.title,item.text,item.description,item.caption,item.hashtags,item.tags,item.visualTags,item.visualStyle,item.site,item.illustType];
+  const flatTags=x=>Array.isArray(x)?x.join('\n'):x;
+  const parts=[item.title,item.site==='bsky'&&typeof item.ipText==='string'?item.ipText:item.text,item.description,item.caption,flatTags(item.hashtags),flatTags(item.tags),item.visualTags,item.visualStyle,item.site,item.illustType];
   const prior=cache.get(item);
   if(prior&&parts.every((s,i)=>s===prior.parts[i]))return prior.result;
   const text=normalize(parts.slice(0,7).map(flat).join('\n'));

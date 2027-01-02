@@ -1,9 +1,15 @@
-# 绘迷咖 ArtMika 4.2.5
+# 绘迷咖 ArtMika 4.2.9（源码）
 
 Windows x64 画师作品浏览、参考检索与本地收藏工具。
 
 [下载 Windows 版](https://github.com/Senseleo/ArtMika/releases/tag/v4.2.5) · [使用说明](使用说明.txt)
 
+## 4.2.6–4.2.9 源码更新（尚未发布新版安装包）
+
+- 4.2.6 起：独立应用登录会话维持及精确状态判定、后台检查 GitHub 正式更新，校验 SHA256 后在正常退出时安全替换程序，保留旧程序以便恢复。
+- 4.2.7–4.2.8：修正登录误判、刷新重复读取、收藏索引写入和标签关联等问题。网络异常与验证要求不等同于退出登录。
+- 4.2.9：平台登录面板新增 X 和 Pinterest 的系统默认浏览器入口。可使用浏览器原有账号会话，无需安装扩展；不会读取浏览器 Cookie，也不会同步或伪造绘迷咖内登录。内置登录与系统浏览器独立。
+- 当前 GitHub Releases 的公开安装包仍是 4.2.5；本次仅同步源码。V4.2.6 起的安全更新机制需正式安装新版后方可用。详见 [自动更新说明](UPDATER.md) 与 [新版验证记录](V429-VERIFICATION.md).
 ## Windows 版
 
 - [完整包](https://github.com/Senseleo/ArtMika/releases/download/v4.2.5/ArtMika-Desktop-4.2.5.zip) 适合首次使用或从早期版本升级。
@@ -54,6 +60,9 @@ pwsh -NoProfile -File ./build.ps1
 
 脚本校验官方包的 SHA-256，仅提取运行库、模型、词表和第三方声明，使用本机 .NET Framework 编译器从 C# 源码和 ui 资源构建新的 `dist/ArtMika/ArtMika.exe`。也可用 `-Archive` 指定压缩包路径。
 
+## 回归验证（源码）
+
+在完成 build.ps1 后，使用 PowerShell 7 运行 pwsh -NoProfile -File tests/run.ps1。测试在临时目录创建合成账号、独立程序与 ZIP 夹具，仅在本机回环进行 WebView2 测试，不读取正在使用的浏览器或真实用户资料。编译生成的二进制、日志和模型不纳入 Git。
 ## 工程结构
 
 - App.cs 和 Vision.cs 负责窗口、WebView2 通信与本机特征提取。

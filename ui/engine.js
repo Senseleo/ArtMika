@@ -217,7 +217,7 @@ function imageTier(url,width,height){
  if(Math.max(width,height)<=480)return '小图预览';
  return Math.max(width,height)>=1200?'高清图':'可用大图';
 }
-async function bestImage(item,old,model,signal,memo,force=false){
+async function bestImage(item,old,model,signal,memo,force=false,trace={}){
  const list=Resolution.candidates(item);
  const preview=Resolution.preview(item);
  if(force&&list.length){
@@ -263,9 +263,12 @@ async function bestImage(item,old,model,signal,memo,force=false){
    continue;
   }
   try{
+   const previewStart=performance.now();
    const media=await sharedRead(memo?.images,(item.site==='huaban'?'manual:':'')+url,()=>readImage({...item,image:url},signal),8);
+   trace.previewMs=(trace.previewMs||0)+Math.round(performance.now()-previewStart);
    if(media.fileRisk)return media;
    const screenVersion=MediaFilter.stamp(item);
+   const filterStart=performance.now();
    const info=await sharedRead(memo?.metrics,media.fingerprint+'|'+model+'|'+aiFilterOn(item)+'|'+screenVersion,async()=>{
     signal.throwIfAborted();
     const bitmap=await createImageBitmap(media.blob);
@@ -293,6 +296,7 @@ async function bestImage(item,old,model,signal,memo,force=false){
      return metrics;
     }finally{bitmap.close()}
    },160);
+   trace.filterMs=(trace.filterMs||0)+Math.round(performance.now()-filterStart);
    if(info.status)return info;
    const tier=imageTier(url,info.width,info.height),area=info.width*info.height;
    const original=tier==='原图链接',tiny=tier==='小图预览';
@@ -317,7 +321,7 @@ async function bestImage(item,old,model,signal,memo,force=false){
  if(usable)return prior();
  throw failure||Error('未读到匹配作品的图片地址');
 }
-async function inspect(item,old,model,signal,memo,force=false){
+async function inspect(item,old,model,signal,memo,force=false,trace={}){
  if(item.site==='huaban')model='';
  const same=item.image===old?.image;
  if(old?.status==='risk'&&old.reason&&same&&!canRecheckRisk(old))item.fileRisk=old.reason;
@@ -330,7 +334,7 @@ async function inspect(item,old,model,signal,memo,force=false){
  if(!force&&old?.photoScreen<0&&old.status==='other'&&same&&old.screenVersion===MediaFilter.stamp(item))
   return {...record,status:'other',photoScreen:old.photoScreen,screenVersion:old.screenVersion,reason:old.reason,fingerprint:old.fingerprint};
  try{
-  const media=await bestImage(item,old,model,signal,memo,force);
+  const media=await bestImage(item,old,model,signal,memo,force,trace);
   if(media.fileRisk)return {...record,status:'risk',reason:media.fileRisk,fileRisk:media.fileRisk};
   const result={...record,...media};
   // A partial feed card may omit the caption that put this saved work on hold.

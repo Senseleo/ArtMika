@@ -41,8 +41,13 @@ const Vault=(()=>{
   for(const raw of result.items)try{parsed.push(decode(raw))}catch{n++}
   files.clear();ids.clear();byHash.clear();dir=result.path;offline=false;tab='all';
   parsed.sort((a,b)=>a.date-b.date).forEach(register);
+  // A matching original catalog image can repair old automatic Bluesky tags;
+  // a missing/mismatched original is not evidence. Never alter manual/excluded.
+  const sameImage=new Map(rows.filter(r=>r.site==='bsky'&&r.status==='ok'&&r.fingerprint&&typeof r.ipText==='string').map(r=>[r.id+'|'+r.fingerprint,r]));
   for(const a of ids.values()){
-   if(!prefs.manualOnly)a.auto=list([...a.auto,...Subject.categories(a)].filter(t=>!a.excluded.includes(TagSearch.canonical(t))));
+   const matched=sameImage.get(a.id+'|'+a.fingerprint);
+   if(matched&&!prefs.manualOnly){a.suggestions=auto(matched);a.auto=list(a.suggestions.filter(t=>!a.excluded.includes(TagSearch.canonical(t))));}
+   else if(a.site!=='bsky'&&!prefs.manualOnly)a.auto=list([...a.auto,...Subject.categories(a)].filter(t=>!a.excluded.includes(TagSearch.canonical(t))));
    if(a.site!=='local'&&!prefs.stars.includes(a.id))prefs.stars.push(a.id);
    prefs.tags[a.id]=a.manual;prefs.notes[a.id]=a.note;
   }
@@ -90,9 +95,10 @@ const Vault=(()=>{
   return [...a.manual,...a.auto.filter(v=>!a.excluded.includes(TagSearch.canonical(v)))];
  }
  function entry(r,file,prior){
-  const o={file,id:r.id.split('?')[0],site:r.site,title:r.title,text:String(r.text||'').replace(/(?:https?:\/\/|www\.)\S+/gi,' ').replace(/\s+/g,' ').trim().slice(0,640),url:safe(r.url),author:r.author,profile:AccountKey.of(r),
-    mhsFrom:safe(r.mhsFrom),width:r.width,height:r.height,date:Date.now(),published:r.date,suggestions:auto(r),imageTier:r.imageTier||tier(r),previewOnly:r.previewOnly===true,resolvedImage:direct(r),
-    style:r.style,auto:prefs.manualOnly?[]:auto(r),manual:prefs.tags[r.id]||[],note:prefs.notes[r.id]||''};
+  const automatic=auto(r),caption=r.site==='bsky'&&typeof r.ipText==='string'?r.ipText:r.text;
+  const o={file,id:r.id.split('?')[0],site:r.site,title:r.title,hashtags:list(r.hashtags),text:String(caption||'').replace(/(?:https?:\/\/|www\.)\S+/gi,' ').replace(/\s+/g,' ').trim().slice(0,640),url:safe(r.url),author:r.author,profile:AccountKey.of(r),
+    mhsFrom:safe(r.mhsFrom),width:r.width,height:r.height,date:Date.now(),published:r.date,suggestions:automatic,imageTier:r.imageTier||tier(r),previewOnly:r.previewOnly===true,resolvedImage:direct(r),
+    style:r.style,auto:prefs.manualOnly?[]:automatic,manual:prefs.tags[r.id]||[],note:prefs.notes[r.id]||''};
   if(prior){o.manual=list([...prior.manual,...o.manual]);o.auto=list([...prior.auto,...o.auto]);o.excluded=prior.excluded;o.note=o.note||prior.note}
   return decode(JSON.stringify(o));
  }

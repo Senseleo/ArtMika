@@ -29,6 +29,8 @@ $flags+='/r:netstandard.dll'
 foreach($dll in 'Microsoft.ML.OnnxRuntime','System.Buffers','System.Memory','System.Numerics.Vectors','System.Runtime.CompilerServices.Unsafe'){
  $flags+="/r:dist\ArtMika\$dll.dll"
 }
-& $csc @flags Vision.cs App.cs Sites.cs Session.cs Transport.cs Catalog.cs Vault.cs
+& $csc @flags /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll Vision.cs App.cs Sites.cs Session.cs Transport.cs Catalog.cs Vault.cs AccountSession.cs UpdateCore.cs DesktopUpdater.cs BrowserHandoff.cs
 if($LASTEXITCODE -ne 0){throw 'Build failed'}
+& $csc /nologo /platform:x64 /target:winexe /langversion:5 /optimize+ /codepage:65001 /out:dist\ArtMika\ArtMikaUpdater.exe /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll UpdateCore.cs UpdateHelper.cs
+if($LASTEXITCODE -ne 0){throw 'Updater build failed'}
 Get-ChildItem -LiteralPath $package | Select-Object Name,Length

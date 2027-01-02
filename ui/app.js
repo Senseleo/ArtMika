@@ -517,6 +517,14 @@ function startUI(){
  if(mode==='self-test'){
   try{
    const phase=rows.length?'restore':'write',id='cache-test';
+   openPanel('login');
+   const browserBefore=JSON.stringify(prefs.siteSessions||{});
+   const bx=await openSystemBrowser('x',$('[data-act="systemBrowser:x"]'));
+   const bp=await openSystemBrowser('pinterest',$('[data-act="systemBrowser:pinterest"]'));
+   let reject=false;
+   try{await Desktop.call('openSystemBrowser',{site:'https://invalid.example/'});}catch{reject=true;}
+   const handoffOK=bx&&bp&&reject&&browserBefore===JSON.stringify(prefs.siteSessions||{});
+   if(!handoffOK)throw Error('Browser handoff regression');
    if(!rows.length){
     const blob=await (await fetch(PRINTS[0].image)).blob();
     const hash=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());
@@ -530,7 +538,7 @@ function startUI(){
    Workspace.inspect(true);
    const img=$('#thumb img');await img.decode();
    const ok=shown.length===1&&shown[0].id===id&&img.src.includes('/images/')&&img.naturalWidth>0&&$('#notepad').value==='素材笔记'&&prefs.tags[id][0]==='构图'&&!!$('.favorite.on');
-   Desktop.call('checked',{phase,ok,width:img.naturalWidth,height:img.naturalHeight}).catch(()=>{});
+   Desktop.call('checked',{phase,ok:ok&&handoffOK,browserHandoff:handoffOK,width:img.naturalWidth,height:img.naturalHeight}).catch(()=>{});
   }catch(e){Desktop.call('checked',{ok:false,error:e.message}).catch(()=>{})}
  }
  })();

@@ -1,0 +1,18 @@
+const assert=require('node:assert/strict'),fs=require('fs'),vm=require('vm'),path=require('path');
+const context=vm.createContext({prefs:{range:{finishedOnly:true}},console,IpTags:{norm:s=>s==='Genshin'?'原神':s},Vault:{lookup:()=>null,tags:r=>r.tags||[]},Subject:{label:()=>''}});
+for(const file of ['tag-search.js','quality.js','subject.js','categories.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../ui',file),'utf8'),context);
+const tags=vm.runInContext('TagSearch',context),quality=vm.runInContext('Quality',context);
+const bsky={site:'bsky',title:'本张插画',ipText:'本张插画 #东方Project',text:'本张插画 #东方Project 兄弟图 #原神 #WIP 账号 #Photography',hashtags:['手绘']};
+assert.deepEqual(Array.from(tags.fromPost(bsky)),['手绘','东方Project'],'Bluesky tags must not leak from sibling image alt/profile');
+assert.equal(quality.unfinished(bsky),'','Sibling WIP must not block this image');
+bsky.hashtags.push('人物');
+assert.ok(tags.fromPost(bsky).includes('人物'),'in-place metadata updates invalidate tag cache');
+assert.ok(quality.unfinished({site:'bsky',title:'最终稿',ipText:'最终稿',text:'最终稿',finishState:'draft'}),'Visual draft evidence overrides optimistic caption');
+assert.equal(quality.unfinished({site:'bsky',title:'最终稿',ipText:'最终稿',text:'最终稿',finishState:'final'}),'');
+assert.ok(tags.match({tags:['Genshin']},'原神'),'Alias filter canonicalizes');
+const categories=vm.runInContext('Categories',context),subject=vm.runInContext('Subject',context);
+const isolated={site:'bsky',title:'原创插画',ipText:'原创插画',text:'原创插画 漫画 UI 游戏素材',manual:['UI'],auto:['边框']};
+assert.equal(categories.labels(isolated).length,0,'automatic category must not mix sibling art, manual tags or previous prediction');
+assert.ok(categories.labels({...isolated,ipText:'原创漫画'}).includes('漫画'));
+assert.ok(!subject.categories(isolated).includes('漫画'));
+console.log('tag & quality isolation: PASS');

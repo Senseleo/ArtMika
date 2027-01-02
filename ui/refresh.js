@@ -121,6 +121,25 @@ async function refresh(kind='daily',phrase='',supply=null) {
  if(!queue.length&&kind==='daily'&&rows.length)queue.push(...oldPreviews(all));
  return queue.length?refreshRound(kind,phrase,queue,first,false,vision):first;
 }
+// Exact duplicate source descriptions can share the page/API read. Exclude only
+// the display label/record ID; keep all query, trust and scope fields distinct.
+function refreshSourceReads(){
+ const completed=new Map();
+ return async function read(source,reader,signal){
+  const key=JSON.stringify(Object.keys(source).filter(k=>k!=='name'&&k!=='id').sort().map(k=>[k,source[k]]));
+  let task=completed.get(key);
+  if(!task){
+   task=Promise.resolve().then(()=>reader(source,signal));
+   completed.set(key,task);
+   task.catch(()=>{if(completed.get(key)===task)completed.delete(key)});
+  }
+  // Consumers refine and mutate their metadata; never share mutable rows.
+  const result=await task;
+  signal.throwIfAborted();
+  if(result.artGate||!result.items?.length)completed.delete(key);
+  return structuredClone(result);
+ };
+}
 async function refreshRound(kind,phrase,planned,first=null,leading=false,vision={},supply=null) {
  if(kind==='personal'&&!supply)return null;
  if (busy) {
@@ -207,6 +226,8 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
   prefs.lastRoundKept=!!(!lookupOnly&&kept&&prefs.roundIds.length);
  };
  const run={kind,log:combined};
+ const sourceReads=refreshSourceReads(),startedAt=vision.startedAt??=performance.now();
+ if(!first&&!supply)delete prefs.refreshPerf;
  try {
   if(!supply){
    latestRun=run;
@@ -269,14 +290,14 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
   setProgress('正在读取 0 / '+eligible.length,2);
   const read=async ({source,index})=>{
    if (signal.aborted) return;
-   const entry=log[index];
+   const entry=log[index],readStart=performance.now();
    try {
     if(entry.error)return;
     const reason=skip(source);
     if(reason){markSkipped(entry,reason);return}
     if(throttled.has(source.site))throw Error('原站请求过多，已暂停本轮的后续读取');
     const reader=source.site==='bsky'?(source.discover?Discovery.searchBsky:fromBsky):fromPage;
-    const batch=source.review?{items:source.review,note:'按新规则复查旧记录'}:await reader(source,signal);
+    const batch=source.review?{items:source.review,note:'按新规则复查旧记录'}:await sourceReads(source,reader,signal);
     if(batch.artGate)stops.set(source.site,batch.artGate);
     if(!source.review){
      Priority.refine(batch,source);
@@ -290,13 +311,13 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
    } catch(e){entry.error=message(e);if(e.artGate)stops.set(source.site,e.artGate)}
    finally{
     if(/429|请求过多|操作频繁|过于频繁/.test(entry.error||entry.note))throttled.add(source.site);
-    entry.done=true;finished++;
+    entry.sourceMs=Math.round(performance.now()-readStart);entry.done=true;finished++;
     if(!supply&&!signal.aborted){renderRound();if(finished<eligible.length)processing(true)}
    }
   };
   const screen=async ({item,index,status})=>{
    if (signal.aborted) return;
-   const previous=old.get(item.id),entry=log[index];
+   const previous=old.get(item.id),entry=log[index],screenStart=performance.now(),trace={};
    try {
     if(supply){
      if(!previous&&entry.supplied>=quota)return;
@@ -311,7 +332,7 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
      entry.blocked++;
      return;
     }
-    const next=await inspect(item,previous,model,signal,memo,kind==='review');
+    const next=await inspect(item,previous,model,signal,memo,kind==='review',trace);
     if(signal.aborted)return;
     if((next.status==='skip'||next.status==='other')&&previous?.status==='ok'&&(prefs.stars.includes(item.id)||prefs.boards?.some(b=>b.ids.includes(item.id)))){
      // Do not delete an existing collection or reference-board copy on a new rating.
@@ -352,7 +373,7 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
     changes.set(item.id,next);
    } catch(e) {
     if(!signal.aborted){entry.failed++; if(!entry.note)entry.note=message(e)}
-   } finally {done++;processing()}
+   } finally {entry.screenMs=(entry.screenMs||0)+Math.round(performance.now()-screenStart);entry.previewMs=(entry.previewMs||0)+(trace.previewMs||0);entry.filterMs=(entry.filterMs||0)+(trace.filterMs||0);done++;processing()}
   };
   // All sites share the same four image workers. Rotate ready batches so a
   // large subscription cannot hold up the first pictures from a new site.
@@ -493,7 +514,7 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
    history.delete(key);history.add(key);
   }
   if (storageOK && (updates.length||remove.length)) {
-   try {await storeDB.put(updates,remove)}
+   try {const saveStart=performance.now();await storeDB.put(updates,remove);run.saveMs=Math.round(performance.now()-saveStart)}
    catch {storageOK=false}
   }
   rows=next;
@@ -514,6 +535,7 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
    showRound();
   }
   response={ids:admitted,added,log:combined,kind,people,throttled:[...throttled]};
+  prefs.refreshPerf={totalMs:Math.round(performance.now()-startedAt),saveMs:(vision.saveMs=(vision.saveMs||0)+(run.saveMs||0)),sourceMs:combined.reduce((a,e)=>a+(e.sourceMs||0),0),previewMs:combined.reduce((a,e)=>a+(e.previewMs||0),0),filterMs:combined.reduce((a,e)=>a+(e.filterMs||0),0)};
   savePrefs();
   const failures=combined.filter(r=>!r.skipped&&(r.error||r.failed)).length;
   const skipped=new Set(combined.filter(r=>r.skipped).map(r=>r.site)).size;
@@ -533,7 +555,8 @@ async function refreshRound(kind,phrase,planned,first=null,leading=false,vision=
    const scroller=$('#scroll'),scrollBefore=scroller.scrollTop;
    if(page!=='stars'&&view.open&&(!stay||!rows.some(r=>r.id===selected&&!hidden(r,page==='stars'||page==='board'))))view.close();
    if(!supply)clearURLs();
-   render();
+   const drawStart=performance.now();render();
+   if(!supply&&prefs.refreshPerf){prefs.refreshPerf.renderMs=Math.round(performance.now()-drawStart);savePrefs()}
    if(stay)scroller.scrollTop=scrollBefore;
    if(manager.open)drawPanel();
   }else if(!supply.active()){

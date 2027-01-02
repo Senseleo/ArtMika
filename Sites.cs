@@ -26,6 +26,11 @@ internal sealed partial class Desk {
         {"mihuashi",new[]{"米画师","https://www.mihuashi.com/"}},
         {"artstation",new[]{"ArtStation","https://www.artstation.com/"}}
     };
+    AccountBrowserSession accountBrowser;
+    Task EnsureAccountWebView(WebView2 web,CoreWebView2Environment env){
+        if(accountBrowser==null)accountBrowser=new AccountBrowserSession(pages,Ink);
+        return accountBrowser.EnsureAsync(web,env);
+    }
     static void Isolate(CoreWebView2 browser,bool visible){
         var s=browser.Settings;
         s.AreHostObjectsAllowed=false;s.IsWebMessageEnabled=false;s.IsPasswordAutosaveEnabled=false;
@@ -55,7 +60,7 @@ internal sealed partial class Desk {
                 if(!p.IsInPrivateModeEnabled || !String.Equals(p.ProfileName,guest.ProfileName,StringComparison.OrdinalIgnoreCase))
                     throw new Exception("米画师游客隔离未启用，已停止读取");
                 Program.Record("Guest profile verified");
-            }else await page.Browser.EnsureCoreWebView2Async(env);
+            }else await EnsureAccountWebView(page.Browser,env);
             ct.ThrowIfCancellationRequested();
             if(exiting||page.Browser.IsDisposed)throw new OperationCanceledException();
             var core=page.Browser.CoreWebView2;Isolate(core,false);
@@ -120,6 +125,7 @@ internal sealed partial class Desk {
     void ClosePages(){
         foreach(string key in pool.Keys.ToArray())ClosePage(key);
         foreach(var f in logins.Values.ToArray())if(!f.IsDisposed)f.Close();
+        if(accountBrowser!=null){accountBrowser.Dispose();accountBrowser=null;}
     }
     async Task Login(string site,CancellationToken ct){
         string[] address;
@@ -151,7 +157,7 @@ internal sealed partial class Desk {
         try{
             var env=await NetworkEnvironment();ct.ThrowIfCancellationRequested();
             if(f.IsDisposed||exiting)return;
-            await web.EnsureCoreWebView2Async(env);ct.ThrowIfCancellationRequested();
+            await EnsureAccountWebView(web,env);ct.ThrowIfCancellationRequested();
             if(f.IsDisposed||exiting)return;
             var core=web.CoreWebView2;
             Isolate(core,true);

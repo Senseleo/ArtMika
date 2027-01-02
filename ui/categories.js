@@ -20,9 +20,8 @@ globalThis.Categories=(()=>{
  function textMask(row){
   // Author profiles, search seeds and default platform styles describe many
   // different works; only inspect metadata belonging to this particular post.
-  const own=typeof prefs==='undefined'?'':prefs.tags?.[row.id];
-  const fields=[row.title,row.text,row.caption,row.description,flat(row.hashtags),flat(row.tags),
-   flat(row.visualTags),flat(row.manual),flat(row.auto),flat(own),row.illustType,row.site];
+  const fields=[row.title,row.site==='bsky'&&typeof row.ipText==='string'?row.ipText:row.text,row.caption,row.description,flat(row.hashtags),flat(row.tags),
+   flat(row.visualTags),row.illustType,row.site];
   const old=textCache.get(row);
   if(old&&fields.every((value,i)=>value===old.fields[i]))return old.mask;
   const text=fields.slice(0,-2).map(flat).join('\n').normalize('NFKC').toLowerCase()

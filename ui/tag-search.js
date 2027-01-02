@@ -5,10 +5,10 @@ const TagSearch=(()=>{
  const unique=list=>{const set=new Map();for(const raw of list){const t=clean(raw);if(t&&!set.has(key(t)))set.set(key(t),t)}return [...set.values()]};
  const sourceCache=new WeakMap();
  function fromPost(r){
-  const cached=sourceCache.get(r);
-  if(cached&&cached.title===r.title&&cached.text===r.text&&cached.raw===r.hashtags)return cached.tags;
-  const text=[r.title,r.text].join(' ').normalize('NFKC').replace(/(?:https?:\/\/|www\.|\b(?:[\w-]{1,63}\.)+[a-z]{2,12}[\/#])[^\s<>",。]*/gi,' ');
-  const candidates=Array.isArray(r.hashtags)?r.hashtags.filter(x=>typeof x==='string'):[];
+  const cached=sourceCache.get(r),own=r.site==='bsky'&&typeof r.ipText==='string'?r.ipText:r.text,raw=Array.isArray(r.hashtags)?r.hashtags:[];
+  if(cached&&cached.title===r.title&&cached.text===own&&cached.raw.length===raw.length&&cached.raw.every((v,i)=>v===raw[i]))return cached.tags;
+  const text=[r.title,own].join(' ').normalize('NFKC').replace(/(?:https?:\/\/|www\.|\b(?:[\w-]{1,63}\.)+[a-z]{2,12}[\/#])[^\s<>",。]*/gi,' ');
+  const candidates=raw.filter(x=>typeof x==='string');
   // Preserve Unicode words and adjacent tags. Ignore ordinary URL fragments and colour literals.
   for(const m of text.matchAll(/#([\p{L}\p{N}_][\p{L}\p{N}\p{M}_]*(?:-[\p{L}\p{N}\p{M}_]+)*)/gu))candidates.push(m[1]);
   const tags=unique(candidates).filter(t=>{
@@ -17,7 +17,7 @@ const TagSearch=(()=>{
    const n=(t.match(/\p{N}/gu)||[]).length;
    return n<3||n/t.length<.75;
   }).slice(0,48);
-  sourceCache.set(r,{title:r.title,text:r.text,raw:r.hashtags,tags});return tags;
+  sourceCache.set(r,{title:r.title,text:own,raw:[...raw],tags});return tags;
  }
  const canonical=v=>key(IpTags.norm(clean(v)));
  // Recheck the raw list so edits, automatic tags and exclusions take effect
@@ -57,7 +57,7 @@ const TagSearch=(()=>{
    let text;
    for(const {neg,part,tag,k} of tests){
     if(k===null&&text===undefined){
-     const fields=[r.title,r.author,r.style,r.text,r.reason,r.colorTags,r.visualTags,Vault.lookup(r)?.note||prefs.notes[r.id],SITES[r.site]?.name];
+     const fields=[r.title,r.author,r.style,r.site==='bsky'&&typeof r.ipText==='string'?r.ipText:r.text,r.reason,r.colorTags,r.visualTags,Vault.lookup(r)?.note||prefs.notes[r.id],SITES[r.site]?.name];
      if(!data.fields||!same(fields,data.fields)){
       data.fields=fields;
       data.text=[...fields.slice(0,7),data.names.join(' '),...fields.slice(7)].join(' ').normalize('NFKC').toLowerCase();
@@ -98,8 +98,8 @@ const TagSearch=(()=>{
  function counts(pool){
   const all=new Map();
   for(const r of pool)for(const t of tagData(r).names){
-   const k=key(t);
-   if(!all.has(k))all.set(k,{name:t,k,ids:new Set()});
+   const k=canonical(t);
+   if(!all.has(k))all.set(k,{name:IpTags.norm(t),k,ids:new Set()});
    all.get(k).ids.add(r.fingerprint||r.id);
   }
   return Array.from(all.values(),v=>({name:v.name,k:v.k,n:v.ids.size})).sort((a,b)=>b.n-a.n||tagOrder.compare(a.name,b.name));
@@ -142,8 +142,8 @@ const TagSearch=(()=>{
   draftAny=f.any;tagFilter=pack(f.yes,f.no,f.any);cursor=-1;render();$('#scroll').scrollTop=0;
  }
  function pick(f,t,minus,toggle=false){
-  const k=key(t),arr=minus?f.no:f.yes,selected=arr.some(s=>key(s)===k);
-  f.yes=f.yes.filter(s=>key(s)!==k);f.no=f.no.filter(s=>key(s)!==k);
+  const k=canonical(t),arr=minus?f.no:f.yes,selected=arr.some(s=>canonical(s)===k);
+  f.yes=f.yes.filter(s=>canonical(s)!==k);f.no=f.no.filter(s=>canonical(s)!==k);
   if(!toggle||!selected)(minus?f.no:f.yes).push(t);
  }
  function selected(includeInput){

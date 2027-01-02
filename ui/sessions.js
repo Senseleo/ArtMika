@@ -9,12 +9,14 @@ const Sessions=(()=>{
   restricted:['访问受限','去查看','网站限制访问，登录状态待确认'],
   limited:['请求频繁','打开','网站暂时限流，稍后再试'],
   network:['连接失败','打开','未能连接到平台，请稍后重试'],
+  recheck:['待复查','去查看','仅检测到一次登录入口；可能是页面暂时未加载账号，需独立再次确认'],
   unknown:['未识别','去查看','页面未显示明确的个人菜单或登录入口，可单站复查'],
-  open:['登录窗口已开','返回窗口','关闭窗口后自动检查'],
+  open:['登录窗口已开','返回窗口','等待原站账号菜单的证据'],
+  openIn:['窗口内已确认登录','返回窗口','原站窗口已经显示账户控件'],
   new:['尚未检查','打开','打开平台登录后自动检查']
  };
- const active=new Map(),pending=[],windows=new Set(),known=new Map(),seen=new Map(),notices=new Set();
- const interval=30*60*1000, minute=60000, pauseFor=10*minute;
+ const active=new Map(),pending=[],windows=new Set(),observedWindows=new Map(),known=new Map(),notices=new Set();
+ const interval=60*60*1000, minute=60000, pauseFor=10*minute, negativeGap=minute;
  const reasons={login:'原站要求登录或验证',verify:'需验证',restricted:'访问受限',limited:'请求频繁'};
  const pauses=new Map();
  let auto=false,noticeTimer;
@@ -24,7 +26,7 @@ const Sessions=(()=>{
  const localMode=()=>document.body.classList.contains('vaultMode');
  const last=site=>known.get(site)||{state:'new',confirmed:'',at:0};
  const stamp=ms=>new Date(ms).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});
- const expired=()=>loginSites.filter(s=>last(s).confirmed==='expired');
+ const expired=()=>loginSites.filter(s=>last(s).confirmed==='expired'&&last(s).origin!=='legacy');
  // An artwork wall is independent of the account state. The guest WebView
  // and the account WebView for 米画师 never inherit each other's restrictions.
  const route=(site,shared)=>site==='mihuashi'&&!shared?'mihuashi:guest':site;
@@ -53,15 +55,26 @@ const Sessions=(()=>{
    if(names.length)toast(names.join('、')+' 登录已失效，请到「平台登录」重新登录',6500);
   },350);
  }
- function commit(site,value){
-  const prev=last(site).confirmed;
-  let state=['in','out','limited','restricted','network','verify','unknown'].includes(value)?value:'unknown';
-  if(state==='out'&&(prev==='in'||prev==='expired'))state='expired';
+ function commit(site,value,origin='probe'){
+  const prior=last(site),prev=prior.confirmed,now=Date.now();
+  let negativeAt=0;
+  let state=['in','out','revoked','limited','restricted','network','verify','unknown'].includes(value)?value:'unknown';
+  if(state==='revoked')state='expired';
+  else if(state==='out'&&prev==='in'){
+   // Guest chrome can appear during hydration or on an otherwise public page.
+   // Require independent negative checks, separated in time; never manufacture
+   // a logout by reopening the panel, restarting or clicking refresh rapidly.
+   negativeAt=prior.negativeAt||0;
+   if(negativeAt&&now-negativeAt>=negativeGap&&now-negativeAt<=interval)state='expired';
+   else {state='recheck';if(!negativeAt||now-negativeAt>interval)negativeAt=now;}
+  }else if(state==='out'&&prev==='expired')state='expired';
+  // Intervening unknown/challenge/network results break the negative sequence.
   const confirmed=['in','out','expired'].includes(state)?state:prev;
-  known.set(site,{state,confirmed,at:Date.now()});
+  known.set(site,{state,confirmed,at:now,negativeAt:state==='recheck'?negativeAt:0,origin,observed:value});
   prefs.siteSessions=Object.fromEntries(known);
-  if(Object.hasOwn(reasons,state))pause(site,true,state,true);
-  else if(pauses.get(site)?.fromCheck&&['in','out','expired'].includes(state))resume(site,true);
+  // Authentication observations are independent of gallery access. A blocked
+  // background probe must never mark the gallery itself as inaccessible.
+  if(pauses.get(site)?.fromCheck)resume(site,true);
   else void savePrefs();
   if(state==='expired'&&prev==='in')notice(site);
  }
@@ -75,20 +88,22 @@ const Sessions=(()=>{
   for(const s of loginSites){
    const row=$('[data-session="'+s+'"]'),record=last(s),opened=windows.has(s);
    const loading=!opened&&(active.has(s)||pending.includes(s));
-   const state=opened?'open':record.state;
+   const blocked=pauses.get(s);
+   const current=observedWindows.get(s);
+   const state=opened?(current==='in'?'openIn':'open'):record.state;
    const [label,action,reason]=states[state];
    if(loading)checking++;
-   if(state==='in')online++;
+   if(state==='in'||state==='openIn')online++;
    if(state==='out')out++;
    if(state==='expired')lost++;
    row.dataset.state=state;
    row.classList.toggle('probing',loading);
-   row.querySelector('.sessionLabel').textContent=loading&&state==='new'?'检查中':label;
+   row.querySelector('.sessionLabel').textContent=loading&&state==='new'?'检查中':!opened&&record.confirmed==='in'&&['restricted','limited','network','unknown','recheck'].includes(state)?'曾确认登录 · '+label:label;
    const hint=record.confirmed&&record.confirmed!==state?' · 上次确认'+states[record.confirmed][0]:'';
    const time=record.at?new Date(record.at).toLocaleString('zh-CN',{hour12:false}):'';
    const skip=skipReason(s);
    row.title=reason+hint+(time?' · '+time:'')+(skip?' · 自动跳过 · '+skip:'');
-   row.querySelector('.sessionTime').textContent=opened?'关窗后更新':loading?'正在检查':skip?'暂时跳过':hint?'上次'+states[record.confirmed][0]:record.at?stamp(record.at)+' 检查':'';
+   row.querySelector('.sessionTime').textContent=opened?(current==='in'?'原站确认':current==='verify'?'原站需验证':current==='out'?'原站要求登录':'等待原站确认'):loading?'正在检查':skip?'刷图暂缓':record.origin==='window'?'来自原站窗口':record.origin==='legacy'?'旧版记录 · 待复查':hint?'上次'+states[record.confirmed][0]:record.at?stamp(record.at)+' 检查':'';
    const btn=row.querySelector('button');
    btn.textContent=action;
    row.querySelector('.sessionRetry').disabled=opened||loading;
@@ -103,7 +118,7 @@ const Sessions=(()=>{
   warning.textContent=list.length?list.map(s=>SITES[s].name).join('、')+' 需要重新登录。登录后关窗即可复查。':'';
  }
  function pump(){
-  while(pending.length&&active.size<4){
+  while(pending.length&&active.size<2){
    const site=pending.shift();
    if(windows.has(site)||active.has(site))continue;
    const ticket={controller:new AbortController()};
@@ -127,19 +142,33 @@ const Sessions=(()=>{
  }
  function opening(site){
   if(!permitted(site))return;
-  windows.add(site);
+  windows.add(site);observedWindows.delete(site);
   const i=pending.indexOf(site);if(i>=0)pending.splice(i,1);
   active.get(site)?.controller.abort();
   paint();
  }
+ function observed(site,state){
+  if(!permitted(site)||!windows.has(site)||!['in','out','verify','revoked','limited','restricted','unknown'].includes(state))return;
+  if(observedWindows.get(site)===state)return;
+  observedWindows.set(site,state);
+  if(['in','out','verify','revoked','limited','restricted'].includes(state)){
+   if(state==='in')resume(site,true);
+   commit(site,state,'window');
+  }
+  paint();
+ }
  function closed(site,verified){
   if(!permitted(site))return;
+  const direct=observedWindows.get(site),prior=last(site);
+  // Do not launch another hidden navigation after a recent conclusive
+  // observation of the same still-open official window.
+  if(!verified&&['in','out','verify','revoked','limited','restricted'].includes(direct)&&prior.origin==='window'&&Date.now()-prior.at<2*minute)verified=direct;
   resume(site,true);
-  windows.delete(site);
-  if(verified==='in'){
+  windows.delete(site);observedWindows.delete(site);
+  if(['in','out','verify','revoked','limited','restricted'].includes(verified)){
    active.get(site)?.controller.abort();
-   if(visiblePanel())$('#loginStatus').textContent='已从 '+SITES[site].name+' 窗口确认登录。';
-   commit(site,'in');paint();return;
+   if(visiblePanel())$('#loginStatus').textContent='已从 '+SITES[site].name+' 原站窗口记录状态。';
+   commit(site,verified,'window');paint();return;
   }
   if(visiblePanel())$('#loginStatus').textContent='已关闭 '+SITES[site].name+' 窗口，状态将自动更新。';
   if(active.has(site)){
@@ -151,29 +180,28 @@ const Sessions=(()=>{
  function retry(sites,first=false){
   for(const s of sites){
    resume(s,true);
-   if(s==='mihuashi')resume(s,false);
+   // Account checks never alter the independent 米画师 guest pause.
   }
   queue(sites,first);
  }
  function checkAll(){retry(autoSites())}
- function background(start=false){
-  if(!auto||document.hidden)return;
-  if(visiblePanel()){
-   queue(autoSites().filter(s=>Date.now()-last(s).at>=5*minute));
-   return;
-  }
-  if(prefs.autoSessions===false||localMode()||busy)return;
-  queue(autoSites().filter(s=>{
-   const r=last(s);
-   return r.confirmed==='in'&&Date.now()-r.at>=(start?3*minute:interval);
-  }));
+ function autoDue(site){
+  const r=last(site),p=pauses.get(site),now=Date.now();
+  // Challenges are resolved only by the user. Do not hammer login endpoints.
+  if(r.confirmed!=='in'||['verify','restricted','limited'].includes(r.state)||windows.has(site))return false;
+  if(p&&(p.code==='verify'||now-p.at<pauseFor))return false;
+  return now-r.at>=(r.state==='recheck'?5*minute:interval);
  }
- // A blocked artwork page requests an independent check. It never directly expires a login.
+ function background(){
+  if(!auto||document.hidden||prefs.autoSessions===false||localMode()||busy)return;
+  queue(autoSites().filter(autoDue));
+ }
+ // Blocked artwork fetches are not independent authentication observations.
+ // Leave the ordinary idle scheduler (or a deliberate single-site check) to
+ // resolve the state rather than immediately opening another hidden page.
  function gate(site,shared){
-  if(!auto||prefs.autoSessions===false||!permitted(site)||site==='mihuashi'&&!shared||
-     last(site).confirmed!=='in'||localMode()||windows.has(site))return;
-  if(Date.now()-(seen.get(site)||0)<2*minute)return;
-  seen.set(site,Date.now());queue([site]);
+  if(!permitted(site)||site==='mihuashi'&&!shared)return;
+  paint();
  }
  function init(enable){
   auto=enable;
@@ -181,18 +209,22 @@ const Sessions=(()=>{
    const r=prefs.siteSessions?.[site];
    if(!r||!Object.hasOwn(states,r.state)||!['in','out','expired',''].includes(r.confirmed)||
       !Number.isFinite(r.at)||r.at<=0||r.at>Date.now()+minute)continue;
-   known.set(site,{state:r.state,confirmed:r.confirmed,at:r.at});
+   const fresh=['window','probe'].includes(r.origin);
+   // Old releases could classify an ordinary CTA as logout. Preserve the
+   // historical observation, but do not present it as freshly verified.
+   known.set(site,{state:fresh?r.state:'unknown',confirmed:r.confirmed,at:r.at,origin:fresh?r.origin:'legacy',observed:fresh?r.observed:undefined,negativeAt:fresh&&Number.isFinite(r.negativeAt)&&r.negativeAt>0&&r.negativeAt<=r.at?r.negativeAt:0});
   }
   for(const key of [...loginSites,'mihuashi:guest']){
    const prior=known.get(key);
    const rec=prefs.artPauses?.[key]??(!prefs.artPauses&&prior?{code:prior.state,at:prior.at,fromCheck:true}:null);
-   if(rec&&Object.hasOwn(reasons,rec.code)&&Number.isFinite(rec.at)&&rec.at<=Date.now()+minute&&Date.now()-rec.at<pauseFor)
+   if(rec&&!rec.fromCheck&&Object.hasOwn(reasons,rec.code)&&Number.isFinite(rec.at)&&rec.at<=Date.now()+minute&&(Date.now()-rec.at<pauseFor||rec.code==='verify'&&key!=='mihuashi:guest'))
     pauses.set(key,{code:rec.code,at:rec.at,fromCheck:rec.fromCheck===true});
   }
   paint();
   if(!auto)return;
   window.chrome.webview.addEventListener('message',e=>{
    if(e.data?.kind==='loginClosed')closed(e.data.site,e.data.state);
+   if(e.data?.kind==='loginObserved')observed(e.data.site,e.data.state);
   });
   setTimeout(()=>background(true),2500);
   setInterval(()=>background(),minute);
@@ -210,13 +242,14 @@ const Sessions=(()=>{
   panel.innerHTML='<div class="sessionHead"><b id="sessionSummary"></b><button id="checkLogins" data-act="checkLogins">'+icon('refresh',15)+'<span>刷新状态</span></button></div>'+
    '<div id="loginWarning" role="alert" hidden></div><div class="sessionRows">'+rows+'</div>'+
    '<p id="loginStatus" role="status">仅检查绘迷咖内的登录。Chrome 登录不会同步，请在这里登录一次。</p>'+
+   '<section class="systemBrowserPanel"><b>在系统浏览器中查看平台</b><p>可使用浏览器原有登录会话。无需扩展；它不会把账号同步进绘迷咖，也不会改变上方的应用内登录状态。</p><div class="systemBrowserActions"><button type="button" data-act="systemBrowser:x">在浏览器打开 X</button><button type="button" data-act="systemBrowser:pinterest">在浏览器打开 Pinterest</button></div><p id="systemBrowserStatus" role="status" aria-live="polite">仅在点击后打开系统默认浏览器；如需应用内刷图，请使用上方的独立登录。</p></section>'+
    '<label class="row"><div><b>自动跳过需验证的平台</b><p>遇到验证、登录拦截或访问限制，暂停该平台 10 分钟。可单站复查或只选该站重试。公开内容仍可读取。</p></div><input id="skipBlocked" type="checkbox" '+(prefs.skipBlocked!==false?'checked':'')+'></label>'+
-   '<label class="row"><div><b>自动检查已登录的平台</b><p>启动和刷图期间每 30 分钟复查。失效时在绘迷咖内提醒。</p></div><input id="autoSessions" type="checkbox" '+(prefs.autoSessions!==false?'checked':'')+'></label>'+
+   '<label class="row"><div><b>自动检查已登录的平台</b><p>空闲时每 60 分钟复查已登录平台；验证、限流或访问受限时停止自动复查。确认失效后提醒。</p></div><input id="autoSessions" type="checkbox" '+(prefs.autoSessions!==false?'checked':'')+'></label>'+
    '<label class="row"><div><b>米画师使用登录窗口的会话</b><p>关闭后用独立游客窗口刷图，不会退出你的账号。</p></div><input id="mhsSession" type="checkbox" '+(prefs.mhsSession?'checked ':'')+(busy?'disabled':'')+'></label>'+
-   '<div class="loginHint">'+icon('shield',18)+'<div><b>登录状态保留在本机</b><p>绘迷咖与日常浏览器分开保存登录。关窗后自动复查。网络、验证或网页变化可能使结果暂时无法确认。</p></div></div>';
+   '<div class="loginHint">'+icon('shield',18)+'<div><b>登录状态保留在本机</b><p>绘迷咖与日常浏览器分开保存登录。优先使用登录窗口中的实际状态；网络、验证或网页变化可能使结果暂时无法确认。原站要求重新验证时仍须由本人完成。</p></div></div>';
   $('#skipBlocked').onchange=e=>{prefs.skipBlocked=e.target.checked;void savePrefs();paint()};
   paint();
-  if(auto)queue(autoSites().filter(s=>Date.now()-last(s).at>=3*minute));
+  background();
  }
- return {init,draw,opening,closed,checkAll,checkOne:site=>retry([site],true),gate,pause,resume,skipReason};
+ return {init,draw,opening,observed,closed,checkAll,checkOne:site=>retry([site],true),gate,pause,resume,skipReason};
 })();

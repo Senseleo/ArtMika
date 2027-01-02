@@ -18,8 +18,8 @@ using Microsoft.Web.WebView2.Core;
 [assembly: AssemblyTitle("绘迷咖")]
 [assembly: AssemblyDescription("画师作品库与跨平台参考检索")]
 [assembly: AssemblyProduct("绘迷咖 ArtMika")]
-[assembly: AssemblyVersion("4.2.5.0")]
-[assembly: AssemblyFileVersion("4.2.5.0")]
+[assembly: AssemblyVersion("4.2.9.0")]
+[assembly: AssemblyFileVersion("4.2.9.0")]
 
 internal static class Program {
     internal static bool Test;
@@ -66,6 +66,7 @@ internal sealed partial class Desk:Form {
     readonly WebView2 screen;
     readonly Panel pages;
     readonly Catalog library;
+    readonly DesktopUpdater updater;
     readonly Label splash;
     readonly System.Windows.Forms.Timer watchdog;
     readonly Dictionary<string,CancellationTokenSource> inflight=new Dictionary<string,CancellationTokenSource>();
@@ -90,7 +91,8 @@ internal sealed partial class Desk:Form {
     }
     Desk(){
         library=new Catalog(Path.Combine(Program.Profile,"Library"));
-        Text="绘迷咖 ArtMika 4.2.5  ·  画师作品库";
+        updater=new DesktopUpdater(Application.ExecutablePath,Program.Test);
+        Text="绘迷咖 ArtMika 4.2.9  ·  画师作品库";
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         BackColor=Ink; ForeColor=Color.WhiteSmoke;
         StartPosition=FormStartPosition.CenterScreen;
@@ -108,13 +110,14 @@ internal sealed partial class Desk:Form {
         watchdog=new System.Windows.Forms.Timer{Interval=Program.Test?22000:40000};
         watchdog.Tick+=delegate{watchdog.Stop();if(!ready){Program.Report(new Exception("界面启动超时，请检查 WebView2 运行时。"));Close();}};
         Shown+=Initialize;
-        FormClosing+=delegate{
+        FormClosing+=delegate(object sender,FormClosingEventArgs closeArgs){
             exiting=true;watchdog.Stop();
             foreach(var op in inflight.Values.ToArray())op.Cancel();
             // The UI queues preference saves one at a time. Finish a pending
             // atomic replace before releasing this profile to a new instance.
             if(preferenceWrite!=null)try{preferenceWrite.Wait();}catch(AggregateException){}
             ClosePages();
+            updater.Shutdown(ready&&!Program.Test&&Environment.ExitCode==0&&closeArgs.CloseReason==CloseReason.UserClosing&&!closeArgs.Cancel);
         };
         FormClosed+=delegate{watchdog.Dispose();};
     }
@@ -287,12 +290,16 @@ internal sealed partial class Desk:Form {
                 ready=true;watchdog.Stop();splash.Visible=false;screen.BringToFront();screen.Focus();
                 Program.Record("APP-READY "+Json().Serialize(d));
                 Reply(id,true,Program.Test?"self-test":"ok",null);
+                updater.Check(false);
                 if(Program.Test){
                     if(!d.ContainsKey("ok")||!true.Equals(d["ok"]))Environment.ExitCode=3;
                     watchdog.Interval=12000;watchdog.Tick+=delegate{Environment.ExitCode=4;Close();};watchdog.Start();
                 }
                 return;
             }
+            if(op=="updateStatus"){Reply(id,true,updater.GetStatus(),null);return;}
+            if(op=="updateCheck"){updater.Check(true);Reply(id,true,updater.GetStatus(),null);return;}
+            if(op=="updateToggle"){Reply(id,true,updater.Toggle(d.ContainsKey("enabled")&&true.Equals(d["enabled"])),null);return;}
             if(Program.Test&&op=="checked"){
                 Program.Record("STORAGE-CHECK "+Json().Serialize(d));
                 if(!d.ContainsKey("ok")||!true.Equals(d["ok"]))Environment.ExitCode=5;
@@ -378,6 +385,10 @@ internal sealed partial class Desk:Form {
             case "close":ClosePage(key);return true;
             case "status":return Status(key);
             case "collect":return await Collect(key,site,Field(data,"expected"),data.ContainsKey("advance")&&true.Equals(data["advance"]),ct);
+            case "openSystemBrowser":
+                ct.ThrowIfCancellationRequested();
+                // Self-test uses the real UI dispatch with mocked launch, not the owner's browser.
+                return BrowserHandoff.Open(site,Program.Test?(Action<Uri>)(u=>Program.Record("BROWSER-HANDOFF-TEST "+u.AbsoluteUri)):BrowserHandoff.LaunchDefault);
             case "login":await Login(site,ct);return true;
             case "checkLogin":return await CheckLogin(site,ct);
             default:throw new Exception("不支持的操作");
