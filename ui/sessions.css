@@ -50,12 +50,3 @@
 .sessionRow .sessionPublic{margin-right:34px}
 @keyframes sessionTurn{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.sessionRow.probing .sessionRetry svg{animation:none}}
-.systemBrowserPanel{margin:12px 0;padding:11px 12px;border:1px solid #414b5a;border-radius:8px;background:#27323f}
-.systemBrowserPanel b{font-size:13px;color:#dce8fb}
-.systemBrowserPanel p{font-size:12px;line-height:1.55;color:#bfccdf;margin:5px 0}
-.systemBrowserActions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
-.systemBrowserActions button{background:#3e526d;color:#e0edff;border:1px solid #566a84;border-radius:6px;padding:7px 10px;font-size:12px}
-.systemBrowserActions button:hover{background:#486683}
-.systemBrowserActions button:disabled{opacity:.55}
-.systemBrowserPanel #systemBrowserStatus{margin-bottom:0;color:#b2c8e7}
-.systemBrowserPanel #systemBrowserStatus.error{color:#ffad98}

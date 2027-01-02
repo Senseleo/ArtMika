@@ -18,8 +18,8 @@ using Microsoft.Web.WebView2.Core;
 [assembly: AssemblyTitle("绘迷咖")]
 [assembly: AssemblyDescription("画师作品库与跨平台参考检索")]
 [assembly: AssemblyProduct("绘迷咖 ArtMika")]
-[assembly: AssemblyVersion("4.3.0.0")]
-[assembly: AssemblyFileVersion("4.3.0.0")]
+[assembly: AssemblyVersion("4.2.8.0")]
+[assembly: AssemblyFileVersion("4.2.8.0")]
 
 internal static class Program {
     internal static bool Test;
@@ -92,7 +92,7 @@ internal sealed partial class Desk:Form {
     Desk(){
         library=new Catalog(Path.Combine(Program.Profile,"Library"));
         updater=new DesktopUpdater(Application.ExecutablePath,Program.Test);
-        Text="绘迷咖 ArtMika 4.3.0  ·  画师作品库";
+        Text="绘迷咖 ArtMika 4.2.8  ·  画师作品库";
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         BackColor=Ink; ForeColor=Color.WhiteSmoke;
         StartPosition=FormStartPosition.CenterScreen;
@@ -293,7 +293,7 @@ internal sealed partial class Desk:Form {
                 updater.Check(false);
                 if(Program.Test){
                     if(!d.ContainsKey("ok")||!true.Equals(d["ok"]))Environment.ExitCode=3;
-                    watchdog.Interval=Program.Test&&Environment.GetEnvironmentVariable("ARTMIKA_ANON_LIVE_QA")=="1"?90000:12000;watchdog.Tick+=delegate{Environment.ExitCode=4;Close();};watchdog.Start();
+                    watchdog.Interval=12000;watchdog.Tick+=delegate{Environment.ExitCode=4;Close();};watchdog.Start();
                 }
                 return;
             }
@@ -381,14 +381,12 @@ internal sealed partial class Desk:Form {
             case "putPicture":
                 await Task.Run(()=>library.PutPicture(Field(data,"file"),Field(data,"base64")),ct);return true;
             case "get":case "model":return await Transport.FetchAsync(url,Field(data,"body"),op=="model",ct,Field(data,"artwork"));
-            case "qaAnonymousLive":return Program.Test&&Environment.GetEnvironmentVariable("ARTMIKA_ANON_LIVE_QA")=="1";
-            case "open":return AnonymousPolicy.DenyAutomatedWebView();
+            case "open":return await OpenPage(site,url,ct,site=="mihuashi"&&data.ContainsKey("userSession")&&true.Equals(data["userSession"]));
             case "close":ClosePage(key);return true;
             case "status":return Status(key);
-            case "collect":return AnonymousPolicy.DenyAutomatedWebView();
-            case "openSystemBrowser":return AnonymousPolicy.DenyAutomatedWebView();
-            case "login":AnonymousPolicy.RequireManualLogin(site);if(Program.Test){Program.Record("MANUAL-LOGIN-MOCK "+site);return true;}await Login(site,ct);return true;
-            case "checkLogin":return AnonymousPolicy.DenyAutomatedWebView();
+            case "collect":return await Collect(key,site,Field(data,"expected"),data.ContainsKey("advance")&&true.Equals(data["advance"]),ct);
+            case "login":await Login(site,ct);return true;
+            case "checkLogin":return await CheckLogin(site,ct);
             default:throw new Exception("不支持的操作");
         }
     }

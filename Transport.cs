@@ -168,10 +168,7 @@ internal static class Transport
             case "www.artstation.com": return direct && p == "/search" && DirectoryTerm(uri.Query, "?query=");
             case "www.mihuashi.com": return plain && p == "/";
             case "bsky.app": return Matches(p, @"\A/(?:search|profile/[a-z0-9.:%_-]+(?:/post/[a-z0-9.:~-]+)?)?/?\z");
-            case "commons.wikimedia.org": return p.StartsWith("/wiki/File:", StringComparison.Ordinal)||Matches(p,@"\A/wiki/Special:Redirect/page/[0-9]+/?\z");
-            case "www.flickr.com": return plain&&Matches(p,@"\A/photos/[a-z0-9@_.-]+(?:/[0-9]+)?/?\z");
-            case "safebooru.org": return p=="/index.php"&&Matches(uri.Query,@"\A\?page=post&s=view&id=[0-9]+\z");
-            case "creativecommons.org": return plain&&Matches(p,@"\A/(?:licenses/[a-z-]+/[0-9.]+|publicdomain/(?:zero|mark)/[0-9.]+)/?\z");
+            case "commons.wikimedia.org": return p.StartsWith("/wiki/File:", StringComparison.Ordinal);
             case "collections.lacma.org": return Matches(p, @"\A/object/[0-9]+/?\z");
             case "www.metmuseum.org": return Matches(p, @"\A/art/collection/search/[0-9]+/?\z");
             case "ukiyo-e.org":
@@ -250,8 +247,8 @@ internal static class Transport
         } else {
             if (post || !ParsePublic(url,out uri) || uri.Fragment.Length != 0)
                 throw new InvalidOperationException("仅支持白名单中的 HTTPS 读取请求");
-            image = AnonymousPolicy.IsImage(uri);
-            if (!image && !AnonymousPolicy.IsMetadata(uri)) throw new InvalidOperationException("该地址不在允许的来源范围");
+            image = ImageHost(uri.Host);
+            if (!image && !IsFeed(uri)) throw new InvalidOperationException("该地址不在允许的来源范围");
         }
         using (var request = new HttpRequestMessage(post ? HttpMethod.Post : HttpMethod.Get,uri))
         using (var wait = CancellationTokenSource.CreateLinkedTokenSource(token)) {
@@ -266,16 +263,10 @@ internal static class Transport
             wait.CancelAfter(TimeSpan.FromSeconds(model ? 95 : 25));
             try {
                 var client = model ? LocalClient : PublicClient;
-                AnonymousPolicy.Gate gate = model ? null : AnonymousPolicy.GetGate(uri);
-                bool acquired = gate == null || await gate.Enter(image,wait.Token).ConfigureAwait(false);
-                if(!acquired)return new { base64="", type="application/json", status=429 };
-                try {
                 using (var response = await client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,wait.Token).ConfigureAwait(false))
                 using (wait.Token.Register(response.Dispose)) {
-                    if(gate!=null)gate.Observe((int)response.StatusCode,AnonymousPolicy.RetryAfter(response));
                     return await ReadAsync(response,image,wait.Token).ConfigureAwait(false);
                 }
-            } finally { if(gate!=null)gate.Leave(); }
             } catch (Exception ex) {
                 token.ThrowIfCancellationRequested();
                 if (wait.IsCancellationRequested || ex is OperationCanceledException)

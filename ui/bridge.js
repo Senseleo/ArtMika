@@ -76,7 +76,7 @@ const Desktop = (() => {
       reply = await call('model', {url:url.href, body:opts.body || ''}, signal);
     } else if (method === 'GET' && opts.body == null && url.protocol === 'https:' && !url.port &&
         (url.hostname === 'public.api.bsky.app' || url.hostname === 'cdn.bsky.app' ||
-         ['safebooru.org','www.safebooru.org','api.openverse.org'].includes(url.hostname))) {
+         url.hostname === 'pbs.twimg.com' || imageHost.test(url.hostname))) {
       reply = await call('get', {url:url.href,artwork:opts.artwork||''}, signal);
     } else throw Error('此请求超出可用的画师、图片或本机模型来源范围');
     signal?.throwIfAborted();

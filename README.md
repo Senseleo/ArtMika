@@ -1,23 +1,25 @@
-# 绘迷咖 ArtMika 4.3.0
+# 绘迷咖 ArtMika 4.2.8
 
 Windows x64 画师作品浏览、参考检索与本地收藏工具。
 
-[下载 Windows 版](https://github.com/Senseleo/ArtMika/releases/tag/v4.3.0) · [使用说明](使用说明.txt)
+[正式下载](https://github.com/Senseleo/ArtMika/releases/tag/v4.2.8) · [使用说明](使用说明.txt)
 
-## 4.3.0 正式更新：免登录优先
+## 4.2.8 正式稳定版
 
-- 默认自动采集仅使用 Bluesky 官方公开 API、Openverse 匿名开放许可索引；可选 Safebooru 官方 DAPI 默认关闭，启用须确认仅个人参考、低频访问、禁广告和付费墙条款，不代表获得作品商用授权。
-- 仅 Pixiv、小红书、米画师保留用户主动登录和浏览窗口，不参与自动采集。其他站点登录入口、后台登录检测和网页采集关闭；不读取系统浏览器 Cookie、不共享 OAuth 或账号会话。
-- 尽量保留真实作者、作品来源链接、许可信息；不后台访问 X/Pinterest 等受限站，旧收藏、标签、原始文件及外链保留，历史订阅改为来源链接。
-- 过滤明确 AI、成人、安全评级不符、缺来源、低尺寸及重复项。匿名访问仍需遵循各平台限制和作品版权；筛选不能保证全部正确。
-- 本次合并 4.2.6–4.2.9 的更新：改进会话生命周期、网络异常状态判断、刷新与收藏索引、标签关联；4.2.9 的 X/Pinterest 系统浏览器登录入口已由 4.3.0 的免登录架构替代。
-- 正式 GitHub Release 后台自动检查、SHA-256 校验、退出时安全替换、失败保留旧程序；支持关闭自动更新。详见 [自动更新说明](UPDATER.md) 与 [4.3.0 验证记录](V430-VERIFICATION.md)。
+- 恢复 4.2.8 已验证的登录会话保持、准确状态判定与平台来源流程。
+- 网络异常与网站验证提示不再直接误判为登录过期；修正刷新重复读取、收藏索引写入和标签关联问题。
+- 自动检查 GitHub 正式更新、SHA-256 校验、退出时安全替换与旧程序备份；可关闭自动更新。
+- 4.3.0 已撤下公开更新渠道。已安装 4.3.0 或 4.2.9 的用户须退出应用后手工改用 4.2.8 完整包；自动更新只接受更高版本，不会自动降级。
+- 保留同一 Windows 用户资料目录，登录、收藏、标签数据无需清理。外部站点仍可按其规则要求重新认证；本轮登录测试使用隔离模拟账号，不承诺每家外部平台始终可用。
 
 ## Windows 版
 
-- [完整包](https://github.com/Senseleo/ArtMika/releases/download/v4.3.0/ArtMika-Desktop-4.3.0.zip)：首次使用，或从 4.2.5 及更早版本升级，请用完整包。
-- [升级包](https://github.com/Senseleo/ArtMika/releases/download/v4.3.0/ArtMika-Update-4.3.0.zip)：适用于具备同目录 ArtMikaUpdater.exe 和完整运行库的 4.2.6–4.2.9 版本；自动更新会在正常退出时应用。手动更新须先退出程序。
-- 保留同目录 ArtMika.exe、ArtMikaUpdater.exe、DLL、配置文件与 Vision 文件夹。需要 .NET Framework 4.8 和 Edge WebView2 Runtime。程序未签名。
+- [完整包](https://github.com/Senseleo/ArtMika/releases/download/v4.2.8/ArtMika-Desktop-4.2.8.zip)：首次使用、从 4.2.5 或更早版升级、从 4.3.0/4.2.9 手动回退时使用。
+- [升级包](https://github.com/Senseleo/ArtMika/releases/download/v4.2.8/ArtMika-Update-4.2.8.zip)：适用于同目录已有完整运行库与兼容更新助手的 4.2.6–4.2.7；不适用于自动降级。
+- 保留同目录 ArtMika.exe、ArtMikaUpdater.exe、DLL、配置文件和 Vision 文件夹。需要 .NET Framework 4.8 和 Edge WebView2 Runtime。程序未签名。
+- 4.3.0 已下载并尚未应用时，先检查旧程序安装目录中的 .ArtMika-update 待更新记录，切勿继续应用已撤下的更新包；可在新目录解压稳定完整包后运行，原有应用资料目录不需要删除。
+详见 [自动更新说明](UPDATER.md) 与 [4.2.8 验证记录](V428-VERIFICATION.md)。
+
 ## 4.2.5 更新
 
 - 优先复查 Bluesky 缓存，筛除日文「写真」、祭典和活动现场摄影。创作日记、杂志刊载与发售宣传按整帖判断，多图帖逐张检查画面。优先画师也要通过图片筛选。
@@ -44,10 +46,10 @@ Windows x64 画师作品浏览、参考检索与本地收藏工具。
 
 ## 功能
 
-- 刷图模式默认搜索 Bluesky 与 Openverse，可选 Safebooru；AI 模糊默认开启，关闭前需要确认。
+- 刷图模式默认搜索 7 个平台，另可启用花瓣。AI 模糊默认开启，关闭前需要确认。
 - 个性化模式轮换推荐不同平台的作品，使用 ← 不感兴趣、空格略过、→ 喜欢，浏览时自动补图。
 - 收藏模式支持批量拖入图片和文件夹，按内容去重，在本机检索文件和标签。
-- 仅 Pixiv、小红书、米画师保留主动登录浏览窗口，不自动检测或采集。
+- 内置平台登录窗口支持自动识别和单站复查。
 - 离线 CLIP 画面匹配支持多张参考图，识别结果仅供参考。
 - 推荐日历按收录日期回看作品，支持四种主题和自定义轮换背景。
 

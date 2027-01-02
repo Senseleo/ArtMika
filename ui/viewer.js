@@ -93,11 +93,10 @@ const artViewer = (() => {
   }
   function quality(row,state=''){
     const label=state||(row.disk?'本地文件':row.imageTier==='原图链接'?'平台原图':Originals.needed(row)?'预览图':row.imageTier||'');
-    const status=[label,row.width&&row.height?row.width+' × '+row.height:'',row.author,SITES[row.site]?.name,row.license,row.provenance,row.style,row.reason,row.vision&&'视觉复筛 · '+row.vision].filter(Boolean).join('　·　');
+    const status=[label,row.width&&row.height?row.width+' × '+row.height:'',row.author,SITES[row.site]?.name,row.style,row.reason,row.vision&&'视觉复筛 · '+row.vision].filter(Boolean).join('　·　');
     $('#artInfo').textContent=$('#artInfo').title=status;
   }
   function upgradeView(row){
-    if(!AnonymousSources.isAuto(row.site)||row.site==='openverse'){quality(row);return}
     if(!Originals.needed(row)){quality(row);return}
     const task=request=new AbortController();
     const active=()=>request===task&&current===row&&view.open&&!task.signal.aborted;

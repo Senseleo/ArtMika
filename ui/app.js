@@ -46,11 +46,11 @@ function workURL(row){
  if(row.disk)return 'https://shihui.localhost/shelf/'+row.file;
  if(row.cacheFile&&/^[a-f0-9]{64}\.(?:png|jpeg|jpg|bmp|webp|gif|avif)$/.test(row.cacheFile))return 'https://shihui.localhost/images/'+row.cacheFile;
  if(row.blob){if(!objectURLs.has(row.id))objectURLs.set(row.id,URL.createObjectURL(row.blob));return objectURLs.get(row.id)}
- return AnonymousSources.isAuto(row.site)?row.image:"";
+ return row.image;
 }
 function clearURLs(){for(const url of objectURLs.values())URL.revokeObjectURL(url);objectURLs.clear()}
 function subscriptions(){
- return ARTISTS.filter(a=>!prefs.off.includes(a.did)).map(a=>({site:'bsky',id:a.did,actor:a.did,name:a.name,url:'https://bsky.app/profile/'+a.handle})).concat(prefs.feeds.filter(s=>s.enabled&&AnonymousSources.isAuto(s.site)&&s.site==='bsky'));
+ return ARTISTS.filter(a=>!prefs.off.includes(a.did)).map(a=>({site:'bsky',id:a.did,actor:a.did,name:a.name,url:'https://bsky.app/profile/'+a.handle})).concat(prefs.feeds.filter(s=>s.enabled));
 }
 function hidden(r,keepSaved=false){
  if(r.disk)return '';
@@ -69,7 +69,7 @@ function hidden(r,keepSaved=false){
  const manual=keepSaved?'':Dismiss.reason(r);if(manual)return manual;
  if(r.site==='prints')return '';
  if(r.status!=='ok')return r.reason||'未完成筛选';
- if(keepSaved&&(!AnonymousSources.isAuto(r.site)||r.contentHold||r.photoScreen<0||PostFilter.reason(r)||['pixiv','known'].includes(r.admission)))return '';
+ if(keepSaved&&(r.contentHold||r.photoScreen<0||PostFilter.reason(r)||['pixiv','known'].includes(r.admission)))return '';
  if(!keepSaved){const draft=Quality.unfinished(r);if(draft)return draft}
  if(r.admission&&((['pixiv','known'].includes(r.admission)&&!Scope.relaxed(r))||(r.admission==='subject'&&!Scope.subject(r)))){
   const [status,reason]=judge(r);if(status!=='ok')return reason;
@@ -260,7 +260,7 @@ let selected='',layoutWidth=0,sideAuthor='',tagFilter='',mobile=innerWidth<=870;
 function rowButton(key,name,n,kind,active,action='page'){
  return '<button class="sideBtn '+(active?'sel':'')+'" data-'+action+'="'+esc(key)+'">'+kind+'<span>'+esc(name)+'</span><small>'+n+'</small></button>';
 }
-const marks={safebooru:"S",openverse:"O",...ExtraSites.marks,pixiv:'P',x:'𝕏',pinterest:'P',huaban:'花',xiaohongshu:'红',bsky:'B',prints:'版'};
+const marks={...ExtraSites.marks,pixiv:'P',x:'𝕏',pinterest:'P',huaban:'花',xiaohongshu:'红',bsky:'B',prints:'版'};
 function tagsFor(r){return TagSearch.tags(r)}
 let authorMenu;
 function renderAuthors(counts){
@@ -509,7 +509,7 @@ function startUI(){
  try{await storeDB.open();upgraded=Scope.upgrade();rows=await storeDB.load()}catch(error){storageOK=false;if(Desktop.available)await Desktop.call('startupError',{message:'DB '+error.name+' '+error.message}).catch(()=>{});}
  render();
  if(!Desktop.available)return;
- const mode=await Desktop.call('ready',{items:rows.length,stars:prefs.stars.length,visible:shown.length,ok:storageOK&&!!document.querySelector('#findRef')&&Discovery.sites.length===3&&Scope.plan('ref','白发少女').length===prefs.range.sites.length,storage:storageOK,sites:Discovery.sites.length,scripts:document.scripts.length,scope:Scope.caption()});
+ const mode=await Desktop.call('ready',{items:rows.length,stars:prefs.stars.length,visible:shown.length,ok:storageOK&&!!document.querySelector('#findRef')&&Discovery.sites.length===8&&Scope.plan('ref','白发少女').length===prefs.range.sites.length,storage:storageOK,sites:Discovery.sites.length,scripts:document.scripts.length,scope:Scope.caption()});
  await ArtMika.init();Semantic.init(mode!=='self-test');Sessions.init(mode!=='self-test');
  if(mode!=='self-test'&&storageOK){await Vault.load();render()}
  Screening.init();Personal.init();
@@ -517,46 +517,11 @@ function startUI(){
  if(mode==='self-test'){
   try{
    const phase=rows.length?'restore':'write',id='cache-test';
-   openPanel('login');
-   const oldRange=structuredClone(prefs.range);
-   prefs.range={...structuredClone(prefs.range),sites:['x','pinterest','pixiv','bsky'],anonymousEdition:0,safebooruConsent:false};
-   Scope.upgrade();
-   const migrationOK=JSON.stringify(prefs.range.sites)===JSON.stringify(['bsky','openverse'])&&prefs.range.previousSources.includes('x')&&prefs.range.previousSources.includes('pinterest')&&prefs.autoSessions===false&&prefs.mhsSession===false;
-   prefs.range=oldRange;
-   if(!migrationOK)throw Error('Anonymous migration regression');
-   const browserBefore=JSON.stringify(prefs.siteSessions||{});
-   let denied=0;
-   for(const payload of [['login',{site:'x'}],['login',{site:'pinterest'}],['login',{site:'artstation'}],['open',{site:'pixiv',url:'https://www.pixiv.net/'}],['checkLogin',{site:'pixiv'}],['collect',{site:'x'}],['openSystemBrowser',{site:'x'}],['get',{url:'https://pbs.twimg.com/media/test.jpg'}]]){try{await Desktop.call(...payload)}catch{denied++}}
-   let manualOK=true;for(const site of ['pixiv','xiaohongshu','mihuashi'])manualOK=manualOK&&await Desktop.call('login',{site})===true;
-   let live=[];
-   if(await Desktop.call('qaAnonymousLive',{})){
-    const signal=new AbortController().signal;
-    for(const [site,term] of [['safebooru','touhou'],['openverse','japanese landscape drawing']]){
-      try{
-       const result=await AnonymousSources.read({site,term},signal);
-       if(!result.items.length){live.push({site,count:0,ok:false,note:result.note});continue;}
-       const item=result.items[0],response=await Desktop.fetch(item.thumb,{signal});
-       if(!response.ok){live.push({site,count:result.items.length,ok:false,http:response.status});continue;}
-       const bitmap=await createImageBitmap(await response.blob());
-       live.push({site,count:result.items.length,ok:bitmap.width>0&&!!item.sourceLink,width:bitmap.width,height:bitmap.height,source:item.sourceLink,license:item.license});
-       bitmap.close();
-      }catch(e){live.push({site,ok:false,error:e.message});}
-    }
-    try{
-     const artist=ARTISTS.find(a=>a.explicit&&a.did)||ARTISTS.find(a=>a.did);
-     const r=await fromBsky({actor:artist.did},signal);
-     const item=r.items[0];
-     if(!item)live.push({site:'bsky',ok:false,count:0,note:r.note});
-     else{const media=await Desktop.fetch(item.thumb,{signal});if(!media.ok)throw Error('HTTP '+media.status);const bmp=await createImageBitmap(await media.blob());live.push({site:'bsky',count:r.items.length,ok:bmp.width>0,width:bmp.width,height:bmp.height,source:item.url});bmp.close();}
-    }catch(e){live.push({site:'bsky',ok:false,error:e.message})}
-   }
-   const handoffOK=denied===8&&manualOK&&browserBefore===JSON.stringify(prefs.siteSessions||{});
-   if(!handoffOK)throw Error('Anonymous mode boundary regression');
    if(!rows.length){
     const blob=await (await fetch(PRINTS[0].image)).blob();
     const hash=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());
     const fingerprint=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
-    const work={...PRINTS[0],id,site:'x',url:'https://x.com/mockartist/status/123456',blob,fingerprint,status:'ok',source:'discover:x'};
+    const work={...PRINTS[0],id,blob,fingerprint,status:'ok',source:'discover:bsky'};
     await storeDB.put([work]);
     prefs.stars=[id];prefs.notes[id]='素材笔记';prefs.range.styles=['any'];prefs.tags[id]=['构图'];
     await savePrefs();rows=await storeDB.load();
@@ -565,7 +530,7 @@ function startUI(){
    Workspace.inspect(true);
    const img=$('#thumb img');await img.decode();
    const ok=shown.length===1&&shown[0].id===id&&img.src.includes('/images/')&&img.naturalWidth>0&&$('#notepad').value==='素材笔记'&&prefs.tags[id][0]==='构图'&&!!$('.favorite.on');
-   Desktop.call('checked',{phase,ok:ok&&handoffOK,anonymousBoundary:handoffOK,migration:migrationOK,live:live,width:img.naturalWidth,height:img.naturalHeight}).catch(()=>{});
+   Desktop.call('checked',{phase,ok,width:img.naturalWidth,height:img.naturalHeight}).catch(()=>{});
   }catch(e){Desktop.call('checked',{ok:false,error:e.message}).catch(()=>{})}
  }
  })();
